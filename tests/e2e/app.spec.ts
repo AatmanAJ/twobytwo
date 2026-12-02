@@ -184,3 +184,9 @@ test('agents page documents MCP, CLI and URL API', async ({ page }) => {
   await expect(page.getByText(/npx twobytwo/).first()).toBeVisible()
   await expect(page.getByText(/llms\.txt/).first()).toBeVisible()
 })
+
+test('URL API: /new with query params builds the chart', async ({ page }) => {
+  await page.goto('/new?title=Query+chart&x=Talks,Ships&y=Bait,Teaches&items=@a:10,90;@b:90,10')
+  await expect(page.getByTestId('canvas')).toContainText('Query chart')
+  await expect(items(page)).toHaveCount(2)
+})

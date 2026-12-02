@@ -120,3 +120,49 @@ describe('core: SVG renderer', () => {
     expect(Object.keys(themes).length).toBeGreaterThanOrEqual(6)
   })
 })
+
+describe('core: templates, layout, avatars, agents', () => {
+  it('ships a template library for X and everyone else', () => {
+    expect(templates.length).toBeGreaterThanOrEqual(12)
+    expect(new Set(templates.map(t => t.id)).size).toBe(templates.length)
+    const cats = new Set(templates.map(t => t.category))
+    expect(cats.has('x')).toBe(true)
+    expect(cats.size).toBeGreaterThanOrEqual(4)
+    for (const t of templates) expect(() => normalizeChart(t.chart)).not.toThrow()
+    const xp = getTemplate('x-poster-types')!
+    const words = (xp.chart.cells || []).join(' ') + JSON.stringify(xp.chart.axes)
+    for (const w of ['Shitpost', 'Ships', 'Teaches', 'Idiot']) expect(words).toMatch(new RegExp(w, 'i'))
+  })
+  it('declutter separates overlapping items without leaving the plot', () => {
+    const items = normalizeChart({ items: Array.from({ length: 8 }, (_, i) => ({ id: 'n' + i, name: 'n' + i, x: 50 + (i % 2) * 0.5, y: 50 })) }).items
+    const out = declutter(items, { minDistance: 8 })
+    for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) {
+      expect(Math.hypot(out[i].x - out[j].x, out[i].y - out[j].y)).toBeGreaterThanOrEqual(7.9)
+    }
+    out.forEach(o => { expect(o.x).toBeGreaterThanOrEqual(0); expect(o.x).toBeLessThanOrEqual(100) })
+    const far = declutter([{ ...items[0], x: 10, y: 10 }, { ...items[1], x: 90, y: 90 }], { minDistance: 8 })
+    expect(far[0]).toMatchObject({ x: 10, y: 10 })
+  })
+  it('builds avatar urls for many platforms', () => {
+    expect(avatarUrl({ kind: 'x', handle: '@Karpathy' } as never)).toBe('https://unavatar.io/x/karpathy')
+    expect(avatarUrl({ kind: 'github', handle: 'torvalds' } as never)).toBe('https://unavatar.io/github/torvalds')
+    expect(avatarUrl({ kind: 'domain', domain: 'https://www.openai.com/x' } as never)).toBe('https://unavatar.io/openai.com')
+    expect(avatarUrl({ kind: 'x', handle: 'sama' } as never, { proxy: '/api/avatar' })).toBe('/api/avatar/x/sama')
+    expect(avatarUrl({ kind: 'image', image: 'https://e.com/a.png' } as never)).toBe('https://e.com/a.png')
+    expect(avatarUrl({ kind: 'emoji', emoji: '🔥' } as never)).toBeNull()
+  })
+  it('describes a chart in plain text for agents', () => {
+    const c = normalizeChart({ axes: { x: { min: 'Talks', max: 'Ships' }, y: { min: 'Bait', max: 'Teaches' } }, items: [{ name: 'karpathy', x: 90, y: 95 }, { name: 'clown', x: 5, y: 5 }] })
+    const d = describeChart(c)
+    expect(d).toMatch(/karpathy/)
+    expect(d).toMatch(/Ships/)
+    expect(d.indexOf('karpathy')).toBeLessThan(d.indexOf('clown'))
+  })
+  it('exposes a JSON schema for agents', () => {
+    const s = chartJsonSchema as unknown as { type: string; properties: Record<string, unknown>; required: string[] }
+    expect(s.type).toBe('object')
+    expect(s.properties.items).toBeTruthy()
+    expect(s.properties.axes).toBeTruthy()
+    expect(JSON.stringify(s)).toContain('"x"')
+  })
+})

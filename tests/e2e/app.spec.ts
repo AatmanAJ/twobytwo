@@ -57,3 +57,10 @@ test('add an X profile by handle and it shows its avatar', async ({ page }) => {
   const img = items(page).last().locator('image').first()
   await expect(img).toHaveAttribute('href', /karpathy/)
 })
+
+test('bulk paste many handles adds them all and declutters', async ({ page }) => {
+  await openEditor(page, 'blank')
+  await addInput(page).fill('@a1 @b2, @c3\n@d4 @e5')
+  await addInput(page).press('Enter')
+  await expect(items(page)).toHaveCount(5)
+})

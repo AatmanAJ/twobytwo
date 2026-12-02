@@ -695,3 +695,24 @@ export function IsoStack() {
     </div>
   )
 }
+
+// =====================================================================================
+// The "plot yourself" field under the hero copy.
+// =====================================================================================
+export function PlotYourself({ onAdd, done, quad }: { onAdd: (h: string) => void; done: string | null; quad?: string }) {
+  const [v, setV] = useState('')
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    const h = v.trim().replace(/^@/, '')
+    if (/^[A-Za-z0-9_]{1,15}$/.test(h)) onAdd(h)
+  }
+  if (done) return <p className="plot-done"><i className="live" />@{done} → <b key={quad} className="plot-q">{quad}</b><span>Drag yourself if that’s wrong.</span></p>
+  return (
+    <form className="plot" onSubmit={submit}>
+      <label htmlFor="plot-in">Plot yourself</label>
+      <span className="at">@</span>
+      <input id="plot-in" value={v} onChange={e => setV(e.target.value.replace(/[^A-Za-z0-9_@]/g, '').slice(0, 16))} placeholder="yourhandle" data-testid="hero-handle" autoCapitalize="off" autoCorrect="off" spellCheck={false} autoComplete="off" />
+      <button type="submit" aria-label="Put me on the board">↵</button>
+    </form>
+  )
+}

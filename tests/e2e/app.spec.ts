@@ -338,3 +338,18 @@ test('landing: scrolling the story builds the chart, fills it with a crowd and p
   await expect(page.locator('.sec-final .axtag-g')).toHaveCount(4)
   await expect(page.getByTestId('star-big')).toBeVisible()
 })
+
+test('landing: clicking an axis switches the hero board to another template, and the star is a key that links to the repo', async ({ page }) => {
+  const errs = errors(page)
+  await page.goto('/')
+  const board = page.getByTestId('hero-board')
+  await expect(board.locator('.qlabel').first()).toHaveText(/THREAD PROFESSOR/)
+  await board.locator('.ax-r').click()
+  await expect(board.locator('.qlabel').first()).toHaveText(/MYSTERIOUS/)
+  await expect(page.getByTestId('hero-cta')).toHaveAttribute('href', /template=x-aura/)
+  await expect(page.locator('.hero-fig')).toContainText('Aura chart')
+  const key = page.getByTestId('star-big')
+  await key.scrollIntoViewIfNeeded()
+  await expect(key).toHaveAttribute('href', /github\.com/)
+  expect(errs).toEqual([])
+})

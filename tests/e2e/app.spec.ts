@@ -24,3 +24,15 @@ test('landing page sells the product and shows the template gallery', async ({ p
   await expect(page.getByText(/MIT/).first()).toBeVisible()
   expect(errs).toEqual([])
 })
+
+test('gallery filters by category and search', async ({ page }) => {
+  await page.goto('/')
+  const cards = page.getByTestId('template-card')
+  const all = await cards.count()
+  await page.getByRole('tab', { name: /^X/ }).first().click()
+  const x = await cards.count()
+  expect(x).toBeGreaterThan(0)
+  expect(x).toBeLessThan(all)
+  await page.getByTestId('template-search').fill('alignment')
+  await expect(cards.first()).toContainText(/alignment/i)
+})

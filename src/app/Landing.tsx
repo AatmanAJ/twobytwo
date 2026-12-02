@@ -230,3 +230,13 @@ export function Landing() {
     </div>
   )
 }
+
+const catTone = (c: string) => ({ x: 'violet', ai: 'green', tech: 'blue', career: 'orange', culture: 'pink', fun: 'yellow', basic: 'gray' } as Record<string, string>)[c] ?? 'gray'
+
+function timeAgo(t: number) {
+  const s = (Date.now() - t) / 1000
+  if (s < 60) return 'just now'
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`
+  return `${Math.floor(s / 86400)}d ago`
+}

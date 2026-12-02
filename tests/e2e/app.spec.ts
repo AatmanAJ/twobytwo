@@ -47,3 +47,13 @@ test('opening a template shows its cells and axes', async ({ page }) => {
   await expect(canvas).toContainText(/Ships/i)
   expect(errs).toEqual([])
 })
+
+test('add an X profile by handle and it shows its avatar', async ({ page }) => {
+  await openEditor(page)
+  const before = await items(page).count()
+  await addInput(page).fill('@karpathy')
+  await addInput(page).press('Enter')
+  await expect(items(page)).toHaveCount(before + 1)
+  const img = items(page).last().locator('image').first()
+  await expect(img).toHaveAttribute('href', /karpathy/)
+})

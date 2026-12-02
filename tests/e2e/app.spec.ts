@@ -177,3 +177,10 @@ test('command palette opens with mod+k and runs actions', async ({ page }) => {
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-testid="canvas"] svg[data-theme]').first()).toHaveAttribute('data-theme', 'ink')
 })
+
+test('agents page documents MCP, CLI and URL API', async ({ page }) => {
+  await page.goto('/agents')
+  await expect(page.getByText(/mcp/i).first()).toBeVisible()
+  await expect(page.getByText(/npx twobytwo/).first()).toBeVisible()
+  await expect(page.getByText(/llms\.txt/).first()).toBeVisible()
+})

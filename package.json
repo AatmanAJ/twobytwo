@@ -1,0 +1,74 @@
+{
+  "name": "twobytwo",
+  "version": "0.1.0",
+  "description": "Make the viral 2x2 grid / alignment / aura charts. Drag X profiles, logos and images onto two axes. Agent-ready: MCP, CLI, REST, URL API.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "twobytwo": "dist-cli/cli.js"
+  },
+  "files": [
+    "dist-cli",
+    "assets/fonts",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && npm run build:cli",
+    "build:cli": "esbuild cli/index.ts --bundle --platform=node --format=esm --target=node20 --outfile=dist-cli/cli.js --external:@resvg/resvg-js --external:@modelcontextprotocol/sdk --external:zod --banner:js='#!/usr/bin/env node'",
+    "preview": "vite preview --port 4317 --strictPort",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "e2e": "playwright test",
+    "deploy": "npm run build && wrangler deploy",
+    "cf:dev": "npm run build && wrangler dev",
+    "prepublishOnly": "npm run build:cli"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@resvg/resvg-js": "^2.6.2",
+    "lenis": "^1.3.30"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261129.1",
+    "@playwright/test": "^1.65.1",
+    "@resvg/resvg-wasm": "^2.6.2",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "esbuild": "^0.28.2",
+    "fflate": "^0.8.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.169.1",
+    "zod": "^4.6.7"
+  },
+  "keywords": [
+    "2x2",
+    "chart",
+    "quadrant",
+    "alignment-chart",
+    "aura",
+    "twitter",
+    "x",
+    "mcp",
+    "agents",
+    "svg",
+    "png"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AatmanAJ/twobytwo.git"
+  },
+  "bugs": "https://github.com/AatmanAJ/twobytwo/issues",
+  "homepage": "https://github.com/AatmanAJ/twobytwo#readme"
+}

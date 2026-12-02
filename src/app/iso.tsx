@@ -76,3 +76,376 @@ type Props = {
 
 const T = 9 // tile thickness
 const GAP = 1.6
+const TILES = [
+  { q: 0, x0: 0, x1: 50 - GAP / 2, y0: 50 + GAP / 2, y1: 100 },
+  { q: 1, x0: 50 + GAP / 2, x1: 100, y0: 50 + GAP / 2, y1: 100 },
+  { q: 2, x0: 0, x1: 50 - GAP / 2, y0: 0, y1: 50 - GAP / 2 },
+  { q: 3, x0: 50 + GAP / 2, x1: 100, y0: 0, y1: 50 - GAP / 2 },
+]
+const quadOf = (x: number, y: number) => (y >= 50 ? 0 : 2) + (x >= 50 ? 1 : 0)
+const fmtCount = (n: number) => (n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\.0$/, '') + 'k' : String(n))
+const flip = (el: HTMLElement) => { el.classList.remove('flip'); void el.offsetWidth; el.classList.add('flip') }
+const FLOAT = 4.2
+
+export function IsoBoard({ tokens, quads, axes, interactive = true, onMove, fit = 1, className, children, testid, glow, cy = 0.5, keycap, onAxis, ghosts = 3 }: Props) {
+  const key = useRef({ h: 7, v: 0, hover: false, down: false })
+  const box = useRef<HTMLDivElement>(null)
+  const svg = useRef<SVGSVGElement>(null)
+  const [size, setSize] = useState({ w: 0, h: 0 })
+  const sims = useRef(new Map<string, Sim>())
+  const cam = useRef<Cam>({ a: 45 * D, e: 30 * D, k: 1, ox: 0, oy: 0 })
+  const ptr = useRef({ x: 0.5, y: 0.5, sx: 0.5, sy: 0.5, in: false, cx: -1, cy: -1 })
+  const lift = useRef([0, 0, 0, 0])
+  const liftV = useRef([0, 0, 0, 0])
+  const born = useRef({ t0: 0, done: false })
+  const drag = useRef<{ id: string; dx: number; dy: number } | null>(null)
+  const [mode, setMode] = useState<'idle' | 'point' | 'drag'>('idle')
+  const read = useRef<HTMLDivElement>(null)
+  const readA = useRef<HTMLSpanElement>(null)
+  const readB = useRef<HTMLElement>(null)
+  const ripples = useRef<{ x: number; y: number; t: number; q: number }[]>([])
+  const hop = useRef(performance.now() + 3200)
+  const lastQ = useRef(-1)
+  const [, force] = useState(0)
+
+  // keep the sim in step with the token list
+  for (const t of tokens) {
+    const s = sims.current.get(t.id)
+    if (s) { s.t = t; continue }
+    sims.current.set(t.id, { t, x: t.x, y: t.y, vx: 0, vy: 0, f: 160, vf: 0, born: false, t0: performance.now() + (t.delay ?? 0), drag: false, ph: Math.random() * 6, hot: 0, ox: 0, oy: 0 })
+  }
+
+  useEffect(() => {
+    const el = box.current!
+    const ro = new ResizeObserver(() => { const r = el.getBoundingClientRect(); setSize({ w: r.width, h: r.height }) })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  useEffect(() => {
+    if (!size.w) return
+    const root = svg.current!
+    const still = reducedMotion()
+    let raf = 0, last = performance.now(), visible = true
+    const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting })
+    io.observe(root)
+    const q = (sel: string) => root.querySelector(sel)
+    const set = (sel: string, attr: string, v: string) => { const n = q(sel); if (n) n.setAttribute(attr, v) }
+    const tick = (now: number) => {
+      raf = requestAnimationFrame(tick)
+      if (!visible) { last = now; return }
+      const dt = Math.min(0.033, (now - last) / 1000); last = now
+      const P = ptr.current
+      P.sx += (P.x - P.sx) * 0.06; P.sy += (P.y - P.sy) * 0.06
+      const { w, h } = size
+      const C = cam.current
+      C.a = (45 + (still ? 0 : (P.sx - 0.5) * 9)) * D
+      C.e = (30 + (still ? 0 : (P.sy - 0.5) * -5)) * D
+      const span = 100 * (Math.cos(C.a) + Math.sin(C.a))
+      C.k = Math.min((w * 0.86 * fit) / span, (h * 0.8 * fit) / (span * Math.sin(C.e) + (T + 24) * Math.cos(C.e)))
+      C.ox = w / 2; C.oy = h * cy + (FLOAT * 0.5 * Math.cos(C.e) * C.k)
+
+      // which tile is hot
+      let hotQ = -1
+      const d = drag.current
+      if (d) { const s = sims.current.get(d.id); if (s) hotQ = quadOf(s.x, s.y) }
+      else if (P.in && interactive && P.cx >= 0) {
+        const [px, py] = unproj(C, P.cx, P.cy, 0)
+        if (px >= 0 && px <= 100 && py >= 0 && py <= 100) hotQ = quadOf(px, py)
+      }
+      // the board assembles: tiles fall in back to front, then settle
+      if (!born.current.t0) { born.current.t0 = now; if (!still) for (let i = 0; i < 4; i++) lift.current[i] = 46 + [0, 1, 1, 2][i] * 14 }
+      const age = now - born.current.t0
+      for (let i = 0; i < 4; i++) {
+        const g = root.querySelector<SVGGElement>(`.t${i}`)
+        const start = 120 + [0, 1, 1, 2][i] * 120
+        if (!still && age < start) { if (g) g.style.opacity = '0'; continue }
+        if (g && g.style.opacity) g.style.opacity = ''
+        const target = (i === hotQ ? (d ? 3.4 : 2.2) : 0) + (glow === i ? 2.6 + (still ? 0 : Math.sin(now / 700) * 0.8) : 0)
+        liftV.current[i] += ((target - lift.current[i]) * 170 - liftV.current[i] * 15) * dt
+        lift.current[i] += liftV.current[i] * dt
+      }
+      root.dataset.hot = String(hotQ)
+      const rd = read.current
+      if (rd && !d) {
+        if (P.in && interactive && hotQ >= 0 && P.cx >= 0) {
+          const [px, py] = unproj(C, P.cx, P.cy, lift.current[hotQ])
+          rd.classList.add('on')
+          rd.style.transform = `translate3d(${(P.cx + 16).toFixed(0)}px, ${(P.cy + 18).toFixed(0)}px, 0)`
+          const a = `x ${Math.round(clamp(px, 0, 100))} · y ${Math.round(clamp(py, 0, 100))}`
+          if (readA.current && readA.current.textContent !== a) readA.current.textContent = a
+          if (readB.current && readB.current.textContent !== quads[hotQ]) { readB.current.textContent = quads[hotQ]; flip(readB.current) }
+        } else rd.classList.remove('on')
+      } else if (rd) rd.classList.add('on')
+      // when nobody is touching it, someone on the board fidgets now and then
+      if (!still && !d && !P.in && now > hop.current) {
+        hop.current = now + 1600 + Math.random() * 1800
+        const pool = [...sims.current.values()].filter(x => x.born && !x.drag && x.f < FLOAT + 2)
+        const pick = pool[Math.floor(Math.random() * pool.length)]
+        if (pick) pick.vf = 34
+      }
+
+      // base plate
+      const bt = -T, bb = -T - 3.2
+      const bs = sides(C, -3, 103, -3, 103, bt, bb)
+      set('.b-top', 'points', pts(topFace(C, -3, 103, -3, 103, bt)))
+      set('.b-r', 'points', pts(bs.right)); set('.b-f', 'points', pts(bs.front))
+      set('.b-plane', 'transform', planeMatrix(C, bt))
+      for (let g = 1; g <= 3; g++) set(`.ghost-${g}`, 'points', pts(topFace(C, -3, 103, -3, 103, bb - g * 13)))
+      const gd = ghosts * 13
+      const [l0, l1] = [proj(C, -3, -3, bb), proj(C, -3, -3, bb - gd)]
+      const [r0, r1] = [proj(C, 103, -3, bb), proj(C, 103, -3, bb - gd)]
+      const [f0, f1] = [proj(C, 103, 103, bb), proj(C, 103, 103, bb - gd)]
+      set('.gl-1', 'd', `M${l0[0]},${l0[1]}L${l1[0]},${l1[1]}M${r0[0]},${r0[1]}L${r1[0]},${r1[1]}M${f0[0]},${f0[1]}L${f1[0]},${f1[1]}`)
+
+      // tiles
+      for (const t of TILES) {
+        const L = lift.current[t.q], top = L, bot = L - T
+        const s = sides(C, t.x0, t.x1, t.y0, t.y1, top, bot)
+        const band = sides(C, t.x0, t.x1, t.y0, t.y1, top - T * 0.38, bot + T * 0.14)
+        set(`.t${t.q} .top`, 'points', pts(topFace(C, t.x0, t.x1, t.y0, t.y1, top)))
+        set(`.t${t.q} .sr`, 'points', pts(s.right)); set(`.t${t.q} .sf`, 'points', pts(s.front))
+        set(`.t${t.q} .br`, 'points', pts(band.right)); set(`.t${t.q} .bf`, 'points', pts(band.front))
+        set(`.t${t.q} .plane`, 'transform', planeMatrix(C, top))
+      }
+      set('.axes-top', 'transform', planeMatrix(C, 0))
+      // the key
+      if (keycap) {
+        const K = key.current, kq = quadOf(keycap.x, keycap.y), base = lift.current[kq]
+        const tgt = K.down ? 1.6 : K.hover ? 4.2 : 7
+        K.v += ((tgt - K.h) * 260 - K.v * 18) * dt; K.h += K.v * dt
+        const kx0 = keycap.x - 11, kx1 = keycap.x + 11, ky0 = keycap.y - 11, ky1 = keycap.y + 11
+        const ks = sides(C, kx0, kx1, ky0, ky1, base + K.h, base), kb = sides(C, kx0, kx1, ky0, ky1, base + K.h * 0.45, base + 0.6)
+        set('.key .top', 'points', pts(topFace(C, kx0, kx1, ky0, ky1, base + K.h)))
+        set('.key .sr', 'points', pts(ks.right)); set('.key .sf', 'points', pts(ks.front))
+        set('.key .br', 'points', pts(kb.right)); set('.key .bf', 'points', pts(kb.front))
+        set('.key .plane', 'transform', planeMatrix(C, base + K.h))
+        set('.key-shadow', 'transform', planeMatrix(C, base))
+      }
+      // axis tags
+      const tag = (sel: string, x: number, y: number) => { const [a, b] = proj(C, x, y, -T); set(sel, 'transform', `translate(${a.toFixed(1)} ${b.toFixed(1)})`) }
+      const o = w < 620 ? 24 : 19
+      tag('.ax-l', -o, 50); tag('.ax-r', 100 + o, 50); tag('.ax-b', 50, -o); tag('.ax-t', 50, 100 + o)
+
+      // tokens
+      for (const s of sims.current.values()) {
+        const g = q(`[data-body="${s.t.id}"]`) as SVGGElement | null
+        if (!g) continue
+        if (!s.born) {
+          if (now < s.t0) { g.style.opacity = '0'; continue }
+          s.born = true; g.classList.add('in'); g.style.opacity = ''
+          if (still) s.f = FLOAT
+        }
+        if (!s.drag) {
+          s.vx += ((s.t.x - s.x) * 120 - s.vx * 14) * dt; s.vy += ((s.t.y - s.y) * 120 - s.vy * 14) * dt
+          s.x += s.vx * dt; s.y += s.vy * dt
+        }
+        // make room for whoever is being dragged
+        let tox = 0, toy = 0
+        if (d && !s.drag) {
+          const dr = sims.current.get(d.id)
+          if (dr) { const dx = s.x - dr.x, dy = s.y - dr.y, dd = Math.hypot(dx, dy) || 1; if (dd < 13) { const k = (13 - dd) * 0.55; tox = (dx / dd) * k; toy = (dy / dd) * k } }
+        }
+        s.ox += (tox - s.ox) * Math.min(1, dt * 12); s.oy += (toy - s.oy) * Math.min(1, dt * 12)
+        const tq = quadOf(s.x, s.y)
+        const ft = (s.drag ? 15 : FLOAT + (s.hot ? 3.5 : 0)) + (still ? 0 : Math.sin(now / 900 + s.ph) * 0.5)
+        s.vf += ((ft - s.f) * 140 - s.vf * (s.f > ft + 30 ? 6 : 11)) * dt
+        s.f += s.vf * dt
+        const base = lift.current[tq]
+        const sx = s.x + s.ox, sy = s.y + s.oy
+        const [px, py] = proj(C, sx, sy, base)
+        const [ax, ay] = proj(C, sx, sy, base + Math.max(0, s.f))
+        const R = Math.max(14, Math.min(26, C.k * 3.5))
+        g.querySelector('.tok')!.setAttribute('transform', `translate(${ax.toFixed(1)} ${(ay - R).toFixed(1)})`)
+        g.querySelector('.face')!.setAttribute('transform', `scale(${(R / 30).toFixed(3)})`)
+        g.querySelector('.tok-label')!.setAttribute('transform', `translate(${(R + 7).toFixed(1)} 0)`)
+        g.querySelector('.stem')!.setAttribute('d', `M${px.toFixed(1)},${py.toFixed(1)}L${ax.toFixed(1)},${(ay - 2).toFixed(1)}`)
+        const sh = g.querySelector('.shadow')!
+        sh.setAttribute('transform', planeMatrix(C, base))
+        sh.setAttribute('cx', sx.toFixed(2)); sh.setAttribute('cy', (100 - sy).toFixed(2))
+        const spread = 2.6 + Math.max(0, s.f) * 0.12
+        sh.setAttribute('r', spread.toFixed(2))
+        sh.setAttribute('opacity', clamp(0.3 - Math.max(0, s.f - FLOAT) * 0.012, 0.08, 0.3).toFixed(3))
+        const pin = g.querySelector('.pin')!
+        pin.setAttribute('transform', planeMatrix(C, base)); pin.setAttribute('cx', sx.toFixed(2)); pin.setAttribute('cy', (100 - sy).toFixed(2))
+        if (s.drag) {
+          if (lastQ.current >= 0 && lastQ.current !== tq && box.current && !still) {
+            const n = document.createElement('span')
+            n.className = 'iso-arg'; n.textContent = '+1 argument'
+            n.style.left = `${ax.toFixed(0)}px`; n.style.top = `${(ay - R * 2 - 10).toFixed(0)}px`
+            box.current.appendChild(n); setTimeout(() => n.remove(), 1100)
+          }
+          lastQ.current = tq
+          const pr = q('.proj')!
+          pr.setAttribute('transform', planeMatrix(C, base))
+          pr.setAttribute('d', `M${s.x.toFixed(1)},${(100 - s.y).toFixed(1)}H${tq % 2 ? 50 + GAP / 2 : 50 - GAP / 2}M${s.x.toFixed(1)},${(100 - s.y).toFixed(1)}V${tq < 2 ? 50 - GAP / 2 : 50 + GAP / 2}`)
+          const r = read.current
+          if (r) {
+            r.style.transform = `translate3d(${(ax + R + 14).toFixed(0)}px, ${(ay - R * 1.6).toFixed(0)}px, 0)`
+            if (readA.current) readA.current.textContent = `x ${Math.round(s.x)} · y ${Math.round(s.y)}`
+            if (readB.current && readB.current.textContent !== quads[tq]) { readB.current.textContent = quads[tq]; flip(readB.current) }
+          }
+        }
+      }
+      // html pinned to the board
+      box.current?.querySelectorAll<HTMLElement>('[data-anchor]').forEach(n => {
+        const [x, y, hh] = (n.dataset.anchor || '50,50,0').split(',').map(Number)
+        const [a, b] = proj(C, x, y, lift.current[quadOf(x, y)] + hh)
+        n.style.transform = `translate3d(${a.toFixed(1)}px, ${b.toFixed(1)}px, 0) translate(-50%, -50%)`
+      })
+      // ripples: a ring that spreads on the tile where something landed
+      const rp = ripples.current
+      for (let i = rp.length - 1; i >= 0; i--) if (now - rp[i].t > 900) rp.splice(i, 1)
+      const rings = root.querySelectorAll<SVGCircleElement>('.ripple')
+      rings.forEach((n, i) => {
+        const r = rp[i]
+        if (!r || now < r.t) { n.setAttribute('opacity', '0'); return }
+        const k = (now - r.t) / 900
+        n.setAttribute('transform', planeMatrix(C, lift.current[r.q]))
+        n.setAttribute('cx', r.x.toFixed(2)); n.setAttribute('cy', (100 - r.y).toFixed(2))
+        n.setAttribute('r', (3 + k * 16).toFixed(2)); n.setAttribute('opacity', ((1 - k) * 0.7).toFixed(3))
+      })
+    }
+    raf = requestAnimationFrame(tick)
+    return () => { cancelAnimationFrame(raf); io.disconnect() }
+  }, [size, fit, interactive, quads, glow, cy])
+
+  const local = (e: { clientX: number; clientY: number }) => { const r = box.current!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top } }
+  const pmove = (e: React.PointerEvent) => {
+    const p = local(e), P = ptr.current
+    P.x = p.x / size.w; P.y = p.y / size.h; P.cx = p.x; P.cy = p.y; P.in = e.pointerType === 'mouse' || !!drag.current
+    if (!interactive) return
+    const d = drag.current
+    if (d) {
+      const s = sims.current.get(d.id)!
+      const C = cam.current
+      const [x, y] = unproj(C, p.x - d.dx, p.y - d.dy, lift.current[quadOf(s.x, s.y)])
+      const nx = clamp(x, 3, 97), ny = clamp(y, 3, 97)
+      s.vx = (nx - s.x) * 40; s.vy = (ny - s.y) * 40
+      s.x = nx; s.y = ny
+    }
+  }
+  const down = (id: string) => (e: React.PointerEvent<SVGGElement>) => {
+    if (!interactive) return
+    const s = sims.current.get(id)
+    if (!s?.born) return
+    e.preventDefault(); e.stopPropagation()
+    const p = local(e), C = cam.current
+    const [ax, ay] = proj(C, s.x, s.y, lift.current[quadOf(s.x, s.y)])
+    drag.current = { id, dx: p.x - ax, dy: p.y - ay }
+    s.drag = true
+    ;(e.currentTarget.ownerSVGElement ?? e.currentTarget as unknown as Element).setPointerCapture?.(e.pointerId)
+    box.current!.setPointerCapture(e.pointerId)
+    setMode('drag')
+  }
+  const up = () => {
+    const d = drag.current
+    if (!d) return
+    const s = sims.current.get(d.id)!
+    s.drag = false
+    s.t = { ...s.t, x: Math.round(s.x), y: Math.round(s.y) }
+    s.x = s.t.x; s.y = s.t.y; s.vx = s.vy = 0; s.vf = -40
+    ripples.current.push({ x: s.x, y: s.y, t: performance.now(), q: quadOf(s.x, s.y) })
+    drag.current = null
+    lastQ.current = -1
+    setMode(ptr.current.in ? 'point' : 'idle')
+    onMove?.(d.id, s.t.x, s.t.y)
+    force(n => n + 1)
+  }
+  const burst = (cx: number, cy: number) => {
+    const el = box.current
+    if (!el || reducedMotion()) return
+    const r = el.getBoundingClientRect()
+    for (let i = 0; i < 18; i++) {
+      const sp = document.createElement('i')
+      sp.className = 'spark'
+      const a = (i / 18) * Math.PI * 2 + Math.random() * 0.4, d = 50 + Math.random() * 70
+      sp.style.left = `${cx - r.left}px`; sp.style.top = `${cy - r.top}px`
+      sp.style.setProperty('--dx', `${Math.cos(a) * d}px`); sp.style.setProperty('--dy', `${Math.sin(a) * d - 20}px`); sp.style.setProperty('--s', String(0.6 + Math.random() * 0.9))
+      el.appendChild(sp)
+      setTimeout(() => sp.remove(), 900)
+    }
+  }
+  const hover = (id: string, on: boolean) => () => { const s = sims.current.get(id); if (s) s.hot = on ? 1 : 0 }
+
+  return (
+    <div ref={box} className={'iso' + (size.w && size.w < 620 ? ' compact' : '') + (className ? ' ' + className : '')} data-mode={mode} data-testid={testid}
+      onPointerMove={pmove} onPointerUp={up} onPointerCancel={up}
+      onPointerEnter={() => { if (mode === 'idle') setMode('point') }}
+      onPointerLeave={() => { ptr.current.in = false; ptr.current.x = 0.5; ptr.current.y = 0.5; if (!drag.current) setMode('idle') }}>
+      <svg ref={svg} width={size.w} height={size.h} viewBox={`0 0 ${size.w || 1} ${size.h || 1}`} aria-hidden="true">
+        <defs>
+          <pattern id="iso-dots" width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="2.5" cy="2.5" r=".32" className="dot" /></pattern>
+          <clipPath id="iso-face"><circle r="27" /></clipPath>
+        </defs>
+        <g className="ghosts">
+          {[1, 2, 3].slice(0, ghosts).map(g => <polygon key={g} className={`ghost ghost-${g}`} />)}
+          <path className="ghost gl-1" />
+        </g>
+        <g className="base">
+          <polygon className="b-r side" /><polygon className="b-f side" />
+          <polygon className="b-top" />
+          <g className="b-plane">
+            <path className="axis" d={`M-3,50H103M50,-3V103`} />
+          </g>
+        </g>
+        {TILES.map(t => (
+          <g key={t.q} className={`tile t${t.q}` + (glow === t.q ? ' glow' : '')}>
+            <polygon className="sr side" /><polygon className="sf side" />
+            <polygon className="br band" /><polygon className="bf band" />
+            <polygon className="top" />
+            <g className="plane">
+              <rect x={t.x0 + 2.2} y={100 - t.y1 + 2.2} width={t.x1 - t.x0 - 4.4} height={t.y1 - t.y0 - 4.4} className="inset" />
+              <rect x={t.x0 + 2.2} y={100 - t.y1 + 2.2} width={t.x1 - t.x0 - 4.4} height={t.y1 - t.y0 - 4.4} fill="url(#iso-dots)" />
+              <text key={quads[t.q]} x={t.x1 - 4.4} y={100 - t.y0 - 4} textAnchor="end" className="qlabel">{quads[t.q].toUpperCase()}</text>
+            </g>
+          </g>
+        ))}
+        <g className="axes-top">
+          <path className="ax-halo" d="M-15,50H115M50,-15V115M111,46.6 115,50 111,53.4M-11,46.6 -15,50 -11,53.4M46.6,-11 50,-15 53.4,-11M46.6,111 50,115 53.4,111" />
+          <path className="ax-shaft" d="M-15,50H115M50,-15V115" />
+          <path className="ax-head" d="M111,46.6 115,50 111,53.4M-11,46.6 -15,50 -11,53.4M46.6,-11 50,-15 53.4,-11M46.6,111 50,115 53.4,111" />
+        </g>
+        <path className="proj" />
+        {keycap && (
+          <a href={keycap.href} target="_blank" rel="noreferrer" className="key" data-testid={keycap.testid} aria-label={keycap.label}
+            onPointerEnter={() => { key.current.hover = true }} onPointerLeave={() => { key.current.hover = false; key.current.down = false }}
+            onPointerDown={() => { key.current.down = true }} onPointerUp={() => { key.current.down = false }}
+            onClick={e => { burst(e.clientX, e.clientY); keycap.onPress?.() }}>
+            <rect className="key-shadow" x={keycap.x - 12} y={100 - keycap.y - 10} width="26" height="26" rx="2" />
+            <polygon className="sr side" /><polygon className="sf side" />
+            <polygon className="br band" /><polygon className="bf band" />
+            <polygon className="top" />
+            <g className="plane">
+              <path className="key-star" transform={`translate(${keycap.x - 6.6} ${100 - keycap.y - 2.2}) scale(.42)`} d="M0,-10 2.9,-3.9 9.5,-3.1 4.6,1.5 5.9,8.1 0,4.8 -5.9,8.1 -4.6,1.5 -9.5,-3.1 -2.9,-3.9Z" />
+              <text className="key-big" x={keycap.x - 3.2} y={100 - keycap.y - 0.2}>{keycap.count != null ? fmtCount(keycap.count) : 'STAR'}</text>
+              <text className="key-tx" x={keycap.x} y={100 - keycap.y + 7.4} textAnchor="middle">{keycap.count != null ? 'STARS · ADD YOURS' : 'ON GITHUB'}</text>
+            </g>
+          </a>
+        )}
+        {[0, 1, 2].map(i => <circle key={i} className="ripple" r="0" opacity="0" />)}
+        {[...tokens].sort((a, b) => (a.x - a.y) - (b.x - b.y)).map(t => (
+          <g key={t.id} className={'body' + (t.id === 'you' ? ' you' : '') + (t.real ? ' real' : ' anon')} data-body={t.id}
+            onPointerDown={down(t.id)} onPointerEnter={hover(t.id, true)} onPointerLeave={hover(t.id, false)}>
+            <circle className="shadow" r="3" />
+            <circle className="pin" r=".9" />
+            <path className="stem" />
+            <g className="tok">
+              <TokenFace t={t} />
+            </g>
+          </g>
+        ))}
+        <g className="axtags">
+          {(['l', 'r', 'b', 't'] as const).map((k, i) => (
+            <g key={k} className={'axtag-g ax-' + k + (onAxis ? ' clickable' : '')} onClick={onAxis} role={onAxis ? 'button' : undefined} aria-label={onAxis ? 'Try another chart' : undefined}
+              tabIndex={onAxis && i === 1 ? 0 : undefined} onKeyDown={e => { if (onAxis && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onAxis() } }}>
+              <AxisTag key={axes[i]} text={axes[i]} />
+            </g>
+          ))}
+        </g>
+      </svg>
+      {children}
+      <div className="iso-read" ref={read} aria-hidden="true"><span ref={readA} /><b ref={readB} /></div>
+    </div>
+  )
+}

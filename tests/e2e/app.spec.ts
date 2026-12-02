@@ -277,3 +277,19 @@ test('zoom in and out of the canvas', async ({ page }) => {
   await page.getByTestId('zoom-value').click()
   await expect(page.getByTestId('zoom-value')).toHaveText('100%')
 })
+
+test('mobile: bottom sheet editor with tabs, chart stays big', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await openEditor(page)
+  await expect(page.getByTestId('sheet')).toBeVisible()
+  const box = (await page.getByTestId('canvas').boundingBox())!
+  expect(box.width).toBeGreaterThan(340)
+  await page.getByTestId('sheet-tab-add').click()
+  await addInput(page).fill('@karpathy:80,80')
+  await addInput(page).press('Enter')
+  await expect(items(page)).toHaveCount(1)
+  await page.getByTestId('sheet-tab-style').click()
+  await page.getByTestId('theme-ink').click()
+  await expect(page.locator('[data-testid="canvas"] svg')).toHaveAttribute('data-theme', 'ink')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(392)
+})

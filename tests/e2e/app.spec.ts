@@ -233,3 +233,18 @@ test('save a chart as a template, share it, and start a chart from the link', as
   await expect(p2.locator('[data-testid="canvas"] [data-item-id]')).toHaveCount(0)
   expect(errs).toEqual([])
 })
+
+test('remix a built-in template into your own and edit it', async ({ page }) => {
+  await page.goto('/')
+  await page.getByTestId('template-card').first().hover()
+  await page.getByTestId('remix-builtin').first().click()
+  await expect(page).toHaveURL(/\/template\/[A-Za-z0-9]+$/)
+  await expect(page.locator('.ed-top')).toContainText('Template')
+  await page.getByTestId('tpl-name').fill('Poster types, my rules')
+  await page.getByTestId('axis-x-max').fill('Ships daily')
+  await expect(page.getByTestId('canvas')).toContainText('Ships daily')
+  await page.waitForTimeout(400)
+  await page.goto('/')
+  await page.getByTestId('cat-mine').click()
+  await expect(page.getByTestId('my-template-card')).toContainText('Poster types, my rules')
+})

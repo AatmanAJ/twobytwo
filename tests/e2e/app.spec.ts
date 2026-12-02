@@ -95,3 +95,11 @@ test('keyboard: select, nudge with arrows, delete', async ({ page }) => {
   await page.keyboard.press('Delete')
   await expect(items(page)).toHaveCount(0)
 })
+
+test('edit title and axis labels inline', async ({ page }) => {
+  await openEditor(page, 'blank')
+  await page.getByTestId('title-input').fill('Who actually ships?')
+  await page.getByTestId('axis-x-max').fill('Ships daily')
+  await expect(page.getByTestId('canvas')).toContainText('Who actually ships?')
+  await expect(page.getByTestId('canvas')).toContainText('Ships daily')
+})

@@ -141,3 +141,17 @@ test('share link restores the exact chart in a fresh page', async ({ page, conte
   await expect(p2.getByTestId('canvas')).toContainText('Shared chart 123')
   await expect(p2.locator('[data-testid="canvas"] [data-item-id]')).toHaveCount(3)
 })
+
+test('charts autosave to a local library', async ({ page }) => {
+  await openEditor(page, 'blank')
+  await page.getByTestId('title-input').fill('My saved chart')
+  await addInput(page).fill('@saved')
+  await addInput(page).press('Enter')
+  await page.waitForTimeout(800)
+  await page.goto('/')
+  const mine = page.getByTestId('library-card').filter({ hasText: 'My saved chart' })
+  await expect(mine).toBeVisible()
+  await mine.click()
+  await expect(page.getByTestId('canvas')).toContainText('My saved chart')
+  await expect(items(page)).toHaveCount(1)
+})

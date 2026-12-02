@@ -456,3 +456,65 @@ export function Story() {
     </section>
   )
 }
+
+// =====================================================================================
+// FINALE — the ask, as one last board. The star sits on the tile that glows.
+// =====================================================================================
+const FIN: Token[] = [
+  { id: 'f1', kind: 'ghost', glyph: 'bars', label: 'Enterprise chart suite', x: 16, y: 82, delay: 0 },
+  { id: 'f2', kind: 'ghost', glyph: 'pen', label: 'Figma, again', x: 36, y: 66, delay: 80 },
+  { id: 'f3', kind: 'ghost', glyph: 'nft', label: 'An NFT of a chart', x: 20, y: 24, delay: 160 },
+  { id: 'f4', kind: 'ghost', glyph: 'grid', label: 'A spreadsheet screenshot', x: 68, y: 18, delay: 240 },
+]
+export function Finale() {
+  const [stars, setStars] = useState<number | null>(null)
+  const [thanks, setThanks] = useState(false)
+  useEffect(() => {
+    const m = REPO.match(/github\.com\/([^/]+\/[^/#?]+)/)
+    if (!m) return
+    let live = true
+    fetch(`/api/stars?repo=${encodeURIComponent(m[1].replace(/\.git$/, ''))}`).then(r => (r.ok ? (r.json() as Promise<{ stars?: number | null }>) : null)).then(j => { if (live && j && typeof j.stars === 'number') setStars(j.stars) }).catch(() => {})
+    return () => { live = false }
+  }, [])
+  return (
+    <section className="sec sec-final" id="star">
+      <div className="final-head reveal">
+        <p className="ey center">One last chart</p>
+        <h2 className="display" key={thanks ? 'y' : 'n'}>{thanks ? <><em>Thank you.</em> Truly.</> : <>Should you <em>star</em> this?</>}</h2>
+      </div>
+      <div className="final-board reveal">
+        <IsoBoard tokens={FIN} quads={['Paid, useful', 'Free and useful', 'Paid, useless', 'Free, useless']} axes={['Costs money', 'Free', 'Useless', 'Useful']} glow={1} fit={1.04} cy={0.5} ghosts={1}
+          keycap={{ x: 82, y: 84, href: REPO, label: 'Star twobytwo on GitHub', testid: 'star-big', count: stars, onPress: () => { setThanks(true); setStars(n => (n == null ? n : n + 1)) } }} />
+      </div>
+      <p className="final-note reveal"><Icon name="star" size={12} />{stars != null ? <><b>{stars.toLocaleString()}</b> stars so far. Press the key.</> : <>Free, MIT, useful. Press the key.</>}</p>
+      <div className="final-act reveal">
+        <Magnet><Link to="/new?template=x-poster-types" className="kb kb-ink lg">Make a chart<Icon name="arrow" size={12} className="nudge" /></Link></Magnet>
+        <Link to="/agents" className="kb kb-line lg">Give it to your agent</Link>
+      </div>
+    </section>
+  )
+}
+
+// =====================================================================================
+// The social card (1200×630). scripts/og.mjs screenshots /__og into public/og.png.
+// =====================================================================================
+export function OgCard() {
+  return (
+    <div className="lp og">
+      <div className="og-sheet">
+        <div className="og-copy">
+          <span className="og-logo"><svg width="26" height="26" viewBox="0 0 64 64" aria-hidden="true"><rect x="3" y="3" width="58" height="58" rx="15" fill="#0A0A0A" /><path d="M32 15v34M15 32h34" stroke="#fff" strokeWidth="5" strokeLinecap="round" /><circle cx="44.5" cy="19.5" r="6" fill="#fff" /></svg>twobytwo</span>
+          <p className="ey">The 2×2 chart maker</p>
+          <h1 className="display">Put everyone<br />in their <em>place.</em></h1>
+          <p className="og-sub">Free · open source · MIT · works with your agents</p>
+        </div>
+        <IsoBoard className="og-board" tokens={SEED.filter(t => t.id !== 'rauchg' && t.id !== 'course')} quads={PRESETS[0].quads} axes={PRESETS[0].axes} interactive={false} fit={1.04} cy={0.52} />
+      </div>
+      <Stripes className="og-band" />
+      <div className="og-foot">
+        {BRANDS.map(b => <span key={b.id}><BrandMark id={b.id} size={16} /></span>)}
+        <em>Drop in anyone from X, GitHub, Bluesky, YouTube and more</em>
+      </div>
+    </div>
+  )
+}

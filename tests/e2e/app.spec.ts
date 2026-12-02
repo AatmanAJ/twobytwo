@@ -266,3 +266,14 @@ test('dense layout: a hundred creators with names beside them', async ({ page })
   expect(named + keyed).toBe(100)
   expect(named).toBeGreaterThan(75)
 })
+
+test('zoom in and out of the canvas', async ({ page }) => {
+  await openEditor(page)
+  await expect(page.getByTestId('zoom-value')).toHaveText('100%')
+  const w0 = (await page.getByTestId('canvas').boundingBox())!.width
+  await page.keyboard.press('=')
+  await expect(page.getByTestId('zoom-value')).toHaveText('125%')
+  expect((await page.getByTestId('canvas').boundingBox())!.width).toBeGreaterThan(w0 * 1.2)
+  await page.getByTestId('zoom-value').click()
+  await expect(page.getByTestId('zoom-value')).toHaveText('100%')
+})

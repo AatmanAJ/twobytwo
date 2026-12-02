@@ -145,3 +145,71 @@ export function Hero() {
     </header>
   )
 }
+
+// =====================================================================================
+// THE FORMAT — what a chart is made of, pulled apart.
+// =====================================================================================
+export function Format() {
+  return (
+    <section className="sec sec-format" id="format">
+      <div className="lsheet lsheet-w format">
+        <div className="frame dashed format-art reveal"><IsoStack /><span className="frame-tag">Fig. 2 · A chart, exploded</span></div>
+        <div className="format-copy reveal">
+          <p className="ey">The format</p>
+          <h2 className="display">Two axes. Four arguments. <em>Ten thousand replies.</em></h2>
+          <p className="lede">The 2×2 is the internet’s favourite way to start a fight: who ships, who yaps, who has aura, which degree is cooked. twobytwo makes one in a minute, and makes it look like you spent an hour.</p>
+          <ul className="spec">
+            <li><b>{templates.length}</b><span>templates to remix</span></li>
+            <li><b>10</b><span>themes, five sizes</span></li>
+            <li><b>100+</b><span>people on one chart</span></li>
+          </ul>
+          <a href="#how" className="kb kb-ink">See how it works<Icon name="arrow" size={12} className="nudge" /></a>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+// =====================================================================================
+// WHY — four claims in dashed cards; the big one has the stripes ramping up and to the right.
+// =====================================================================================
+export function Why() {
+  return (
+    <section className="sec sec-why">
+      <div className="why-head reveal">
+        <p className="ey center">Why twobytwo</p>
+        <h2 className="display">Everything you’d want.<br />Nothing you’d <em>pay for.</em></h2>
+      </div>
+      <div className="why-grid">
+        <article className="card dashed wide ramp-card reveal">
+          <header><h3>Made for the timeline</h3><KeyCap icon="download" /></header>
+          <p>2400px PNGs sized for X, square to story. Names never collide and nobody sits on a line.</p>
+          <IsoSizes />
+          <svg className="ramp" viewBox="0 0 600 150" preserveAspectRatio="none" aria-hidden="true">
+            {STRIPES.map((c, i) => <path key={c} d={`M-10 ${92 + i * 11}H300C360 ${92 + i * 11} 380 ${-8 + i * 11} 450 ${-8 + i * 11}H620`} stroke={c} strokeWidth="11.5" fill="none" pathLength={1} style={{ ['--i' as string]: i } as CSSProperties} />)}
+          </svg>
+        </article>
+        <article className="card dashed reveal">
+          <header><h3>No account</h3><KeyCap icon="link" /></header>
+          <div className="why-pack" aria-hidden="true">
+            <svg className="mini2" viewBox="0 0 40 40"><rect x="1" y="1" width="38" height="38" rx="2" /><path d="M20 4V36M4 20H36" /><circle cx="29" cy="11" r="3.2" className="r" /><circle cx="11" cy="28" r="3.2" /><circle cx="27" cy="27" r="3.2" /></svg>
+            <div className="why-link"><span>twobytwo.app/c#c=</span><i>eJyrVkrOz0tXslIqLUotKkksLs7MyVUKSk3OL0pVslJyzcvJL0pNsVKq0lEqSExOzs8LTkksSczLTlWyMjI0NjDQUcpMTVfNykwFAMfoFTY</i></div>
+          </div>
+          <p>Charts save in your browser. A link carries the whole chart, so anyone can open it and post their own take.</p>
+        </article>
+        <article className="card dashed reveal">
+          <header><h3>Every profile</h3><KeyCap icon="users" /></header>
+          <PasteDemo />
+          <p>X, GitHub, Bluesky, YouTube, Instagram, TikTok, Reddit, Twitch, Threads. A website gives you its logo.</p>
+        </article>
+        <article className="card dashed wide reveal">
+          <header><h3>Yours to fork</h3><KeyCap icon="terminal" /></header>
+          <p>MIT licensed, no tracking, no watermark tax. Self-host it on Cloudflare with one command.</p>
+          <pre className="why-term" aria-hidden="true"><span className="pr">$</span> git clone {REPO.replace('https://', '')}{'\n'}<span className="pr">$</span> npm i && npm run deploy{'\n'}<span className="ok">✓</span> Deployed to <u>your-own.workers.dev</u></pre>
+        </article>
+      </div>
+    </section>
+  )
+}
+
+/** Five export sizes as isometric sheets; they fan apart when the card is hovered. */

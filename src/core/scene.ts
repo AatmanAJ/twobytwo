@@ -677,3 +677,20 @@ export function buildScene(chart: Chart, opts: SceneOptions = {}): SceneNode {
     c: [{ t: 'defs', k: 'defs', c: defs }, ...body],
   }
 }
+
+const escMap: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
+export const esc = (s: string) => s.replace(/[&<>"']/g, c => escMap[c])
+
+export function serialize(n: SceneNode | string): string {
+  if (typeof n === 'string') return esc(n)
+  const attrs = Object.entries(n.a ?? {}).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => ` ${k}="${esc(String(v))}"`).join('')
+  if (n.t === 'style') return `<style>${(n.c ?? []).join('')}</style>`
+  const kids = (n.c ?? []).map(serialize).join('')
+  return kids || n.t === 'g' ? `<${n.t}${attrs}>${kids}</${n.t}>` : `<${n.t}${attrs}/>`
+}
+
+export function toSVG(chart: Chart, opts: SceneOptions = {}): string {
+  return serialize(buildScene(chart, opts))
+}
+
+export { cellIndex }

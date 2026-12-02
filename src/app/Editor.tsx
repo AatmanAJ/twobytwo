@@ -612,3 +612,51 @@ export function Editor({ id, initial, template }: { id: string; initial: Chart; 
     </div>
   )
 }
+
+function SharePanel({ chart, url, template, onClose, copyText, copyImage, exportSvg, exportJson, exportPng }: { chart: Chart; url: string; template?: { name: string; start: string }; onClose: () => void; copyText: (t: string, m?: string) => void; copyImage: () => void; exportSvg: () => void; exportJson: () => void; exportPng: () => void }) {
+  const [link, setLink] = useState(url)
+  const [short, setShort] = useState<'idle' | 'busy' | 'done' | 'err'>('idle')
+  useEffect(() => { setLink(url); setShort('idle') }, [url])
+  const makeShort = async () => {
+    setShort('busy')
+    try {
+      const r = await fetch('/api/charts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(chart) })
+      if (!r.ok) throw new Error()
+      const j = await r.json() as { url: string }
+      setLink(j.url); setShort('done'); copyText(j.url, 'Short link copied')
+    } catch { setShort('err'); toast('Short links need the hosted API', 'err') }
+  }
+  const tweet = `https://x.com/intent/tweet?text=${encodeURIComponent(template ? `Make your own: ${template.name}` : chart.title)}&url=${encodeURIComponent(link)}`
+  if (template) return (
+    <div className="share-pop" role="dialog" aria-label="Share template">
+      <div className="panel-h"><span>Share this template</span><button className="icon-btn xs" onClick={onClose} aria-label="Close"><Icon name="x" size={13} /></button></div>
+      <div className="share-row">
+        <input data-testid="share-url" readOnly value={url} onFocus={e => e.currentTarget.select()} />
+        <button className="btn primary" onClick={() => copyText(url, 'Template link copied')}><Icon name="link" />Copy</button>
+      </div>
+      <p className="fine">The template lives in the link. People can preview it, make their own chart, or remix it into a new template.</p>
+      <div className="share-grid">
+        <a className="btn ghost" href={tweet} target="_blank" rel="noreferrer"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.2 2.2h3.4l-7.4 8.5 8.7 11.5h-6.8l-5.3-7-6.1 7H1.3l7.9-9L.9 2.2h7l4.8 6.4zm-1.2 18h1.9L7.1 4.2H5.1z" /></svg>Post on X</a>
+        <button className="btn ghost" onClick={() => copyText(template.start, 'Chart link copied')}><Icon name="plus" />Copy “start a chart” link</button>
+        <button className="btn ghost" onClick={exportPng}><Icon name="download" />PNG</button>
+        <button className="btn ghost" onClick={exportJson}><Icon name="download" />JSON</button>
+      </div>
+    </div>
+  )
+  return (
+    <div className="share-pop" role="dialog" aria-label="Share">
+      <div className="panel-h"><span>Share this chart</span><button className="icon-btn xs" onClick={onClose} aria-label="Close"><Icon name="x" size={13} /></button></div>
+      <div className="share-row">
+        <input data-testid="share-url" readOnly value={link} onFocus={e => e.currentTarget.select()} />
+        <button className="btn primary" onClick={() => copyText(link, 'Link copied')}><Icon name="link" />Copy</button>
+      </div>
+      <p className="fine">Anyone with the link can view and remix. The whole chart lives in the link.{short !== 'done' && <> Want a tidy URL with a preview card? <button className="link-btn" onClick={makeShort} disabled={short === 'busy'}>{short === 'busy' ? 'Saving…' : 'Make short link'}</button></>}</p>
+      <div className="share-grid">
+        <a className="btn ghost" href={tweet} target="_blank" rel="noreferrer"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.2 2.2h3.4l-7.4 8.5 8.7 11.5h-6.8l-5.3-7-6.1 7H1.3l7.9-9L.9 2.2h7l4.8 6.4zm-1.2 18h1.9L7.1 4.2H5.1z" /></svg>Post on X</a>
+        <button className="btn ghost" onClick={copyImage}><Icon name="image" />Copy image</button>
+        <button className="btn ghost" onClick={exportSvg}><Icon name="download" />SVG</button>
+        <button className="btn ghost" onClick={exportJson}><Icon name="download" />JSON</button>
+      </div>
+    </div>
+  )
+}

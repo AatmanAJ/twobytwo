@@ -167,3 +167,13 @@ test('switching to a 3x3 alignment grid renders 9 cells', async ({ page }) => {
   await openEditor(page, 'alignment')
   await expect(page.locator('[data-testid="canvas"] [data-cell]')).toHaveCount(9)
 })
+
+test('command palette opens with mod+k and runs actions', async ({ page }) => {
+  await openEditor(page)
+  await page.keyboard.press('ControlOrMeta+k')
+  const pal = page.getByTestId('command-palette')
+  await expect(pal).toBeVisible()
+  await pal.locator('input').fill('ink')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[data-testid="canvas"] svg[data-theme]').first()).toHaveAttribute('data-theme', 'ink')
+})

@@ -254,3 +254,5 @@ export function createApp(deps: Deps) {
     },
   }
 }
+
+export { decodeChart }

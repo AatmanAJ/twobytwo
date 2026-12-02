@@ -64,3 +64,21 @@ test('bulk paste many handles adds them all and declutters', async ({ page }) =>
   await addInput(page).press('Enter')
   await expect(items(page)).toHaveCount(5)
 })
+
+test('drag an item moves it, undo restores, redo reapplies', async ({ page }) => {
+  await openEditor(page, 'blank')
+  await addInput(page).fill('@dragme')
+  await addInput(page).press('Enter')
+  const it = items(page).first()
+  const box0 = (await it.boundingBox())!
+  await page.mouse.move(box0.x + box0.width / 2, box0.y + box0.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box0.x + 160, box0.y - 120, { steps: 8 })
+  await page.mouse.up()
+  const box1 = (await it.boundingBox())!
+  expect(box1.x - box0.x).toBeGreaterThan(80)
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect.poll(async () => Math.round((await it.boundingBox())!.x)).toBe(Math.round(box0.x))
+  await page.keyboard.press('ControlOrMeta+Shift+z')
+  await expect.poll(async () => (await it.boundingBox())!.x - box0.x).toBeGreaterThan(80)
+})

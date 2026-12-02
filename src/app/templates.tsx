@@ -80,3 +80,52 @@ export function SaveTemplateDialog({ chart, onClose }: { chart: Chart; onClose: 
 }
 
 /** /t#t=<code>: someone shared a template. Preview it, start a chart, or remix it. */
+export function TemplatePage({ hash }: { hash: string }) {
+  const code = new URLSearchParams(hash.slice(1)).get('t')
+  const t = useMemo(() => { try { return code ? decodeTemplate(code) : null } catch { return null } }, [code])
+  useEffect(() => { if (t) document.title = `${t.name} · twobytwo template` }, [t])
+  const remix = () => {
+    if (!t) return
+    const m = saveTemplate({ id: localId(), name: t.name, blurb: t.blurb, ...(t.author ? { author: t.author } : {}), chart: t.chart })
+    toast('Saved to your templates')
+    navigate('/template/' + m.id)
+  }
+  const keep = () => {
+    if (!t) return
+    saveTemplate({ id: localId(), name: t.name, blurb: t.blurb, ...(t.author ? { author: t.author } : {}), chart: t.chart })
+    toast('Saved to your templates')
+  }
+  return (
+    <div className="viewer">
+      <nav className="nav light">
+        <Logo />
+        <div className="nav-links"><ModeToggle /><Link to="/#templates" className="btn ghost">All templates</Link></div>
+      </nav>
+      {!t ? (
+        <div className="viewer-err"><h2>{code ? 'This template link is broken.' : 'No template in this link.'}</h2><Link to="/" className="btn primary">Go home</Link></div>
+      ) : (
+        <div className="viewer-body">
+          <div className="viewer-chart" data-testid="canvas"><ChartView chart={t.chart} role="img" aria-label={describeChart(t.chart)} hint={t.chart.items.length ? undefined : 'Your people go here'} /></div>
+          <aside className="viewer-side">
+            <Eyebrow>Shared template</Eyebrow>
+            <h1>{t.name}</h1>
+            {t.blurb && <p className="muted">{t.blurb}</p>}
+            <dl className="tpl-axes mono">
+              <dt>X</dt><dd>{t.chart.axes.x.min || '—'} → {t.chart.axes.x.max || '—'}</dd>
+              <dt>Y</dt><dd>{t.chart.axes.y.min || '—'} → {t.chart.axes.y.max || '—'}</dd>
+              {t.chart.cells && <><dt>Cells</dt><dd>{t.chart.cells.filter(Boolean).join(' · ')}</dd></>}
+            </dl>
+            {t.author && <p className="mono muted small">Made by {t.author}</p>}
+            <div className="col gap">
+              <Link to={startLink(t)} className="btn primary lg" data-testid="use-template"><Icon name="plus" />Make a chart with it</Link>
+              <button className="btn ghost lg" onClick={remix} data-testid="remix-template"><Icon name="edit" />Remix the template</button>
+              <button className="btn ghost lg" onClick={keep}><Icon name="layers" />Save to my templates</button>
+            </div>
+            <p className="fine">Templates are just links. Remix it, change the axes, and share your own.</p>
+          </aside>
+        </div>
+      )}
+    </div>
+  )
+}
+

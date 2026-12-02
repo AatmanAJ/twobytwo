@@ -82,3 +82,16 @@ test('drag an item moves it, undo restores, redo reapplies', async ({ page }) =>
   await page.keyboard.press('ControlOrMeta+Shift+z')
   await expect.poll(async () => (await it.boundingBox())!.x - box0.x).toBeGreaterThan(80)
 })
+
+test('keyboard: select, nudge with arrows, delete', async ({ page }) => {
+  await openEditor(page, 'blank')
+  await addInput(page).fill('@keys')
+  await addInput(page).press('Enter')
+  const it = items(page).first()
+  await it.click()
+  const b0 = (await it.boundingBox())!
+  for (let i = 0; i < 5; i++) await page.keyboard.press('Shift+ArrowRight')
+  await expect.poll(async () => (await it.boundingBox())!.x - b0.x).toBeGreaterThan(20)
+  await page.keyboard.press('Delete')
+  await expect(items(page)).toHaveCount(0)
+})

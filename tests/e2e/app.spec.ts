@@ -256,3 +256,13 @@ test('make a template from scratch', async ({ page }) => {
   await page.getByTestId('use-this-template').click()
   await expect(page).toHaveURL(/\/edit\//)
 })
+
+test('dense layout: a hundred creators with names beside them', async ({ page }) => {
+  const list = Array.from({ length: 100 }, (_, i) => `@creator${i}:${(i * 37) % 97 + 1},${(i * 61) % 97 + 1}`).join(';')
+  await page.goto('/new?template=ai-creators&items=' + encodeURIComponent(list))
+  await expect(items(page)).toHaveCount(100)
+  const named = await page.locator('[data-testid="canvas"] .tbt-name').count()
+  const keyed = await page.locator('[data-testid="canvas"] [data-key]').count()
+  expect(named + keyed).toBe(100)
+  expect(named).toBeGreaterThan(75)
+})

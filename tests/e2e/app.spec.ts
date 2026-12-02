@@ -190,3 +190,13 @@ test('URL API: /new with query params builds the chart', async ({ page }) => {
   await expect(page.getByTestId('canvas')).toContainText('Query chart')
   await expect(items(page)).toHaveCount(2)
 })
+
+test('mobile: editor fits without horizontal scroll', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await openEditor(page)
+  const sw = await page.evaluate(() => document.documentElement.scrollWidth)
+  expect(sw).toBeLessThanOrEqual(392)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(392)
+})

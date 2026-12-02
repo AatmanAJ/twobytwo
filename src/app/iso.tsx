@@ -501,3 +501,97 @@ function GlyphArt({ g }: { g: Glyph }) {
   return <g className="gl" dangerouslySetInnerHTML={{ __html: GLYPHS[g] }} />
 }
 const GLYPH_CSS = '.gl-fill{fill:#fff;stroke:#0A0A0A;stroke-width:2.1;stroke-linejoin:round}.gl-redfill{fill:#E5321D;stroke:#0A0A0A;stroke-width:2.1}.gl-line{fill:none;stroke:#0A0A0A;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}.thin{stroke-width:1.4}.gl-redline{fill:none;stroke:#E5321D;stroke-width:2.6}.gl-red{fill:#E5321D}.gl-ink{fill:#0A0A0A}.gl-serif{font-family:Georgia,serif;font-style:italic;font-size:27px;fill:#0A0A0A}.gl-mono{font-family:Menlo,monospace;font-size:16px;font-weight:700;fill:#0A0A0A}.gl-red-tx{fill:#E5321D}'
+const uriCache = new Map<string, string>()
+/** The archetype badge as an image, for charts drawn by the real renderer. */
+export function glyphUri(g: Glyph, bg = '#F3F1EB') {
+  const k = g + bg
+  let u = uriCache.get(k)
+  if (!u) {
+    u = 'data:image/svg+xml;base64,' + btoa(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-30 -30 60 60" width="120" height="120"><style>${GLYPH_CSS}</style><rect x="-30" y="-30" width="60" height="60" fill="${bg}"/><g transform="scale(1.15)">${GLYPHS[g]}</g></svg>`)
+    uriCache.set(k, u)
+  }
+  return u
+}
+export const GLYPH_NAMES: Glyph[] = ['reply', 'thread', 'coin', 'me', 'box', 'hash', 'grid', 'nft', 'bars', 'pen']
+
+// =====================================================================================
+// Stripes: the warm band from the reference. It runs edge to edge and draws itself in.
+// =====================================================================================
+export const STRIPES = ['#FFB72B', '#FF9220', '#F7652A', '#E33B27', '#B91F1E']
+export function Stripes({ className, notches }: { className?: string; notches?: (number | string)[] }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = ref.current!
+    if (typeof IntersectionObserver === 'undefined') { el.classList.add('in'); return }
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { el.classList.add('in'); io.disconnect() } }, { rootMargin: '0px 0px -6% 0px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
+  return (
+    <div ref={ref} className={'stripes' + (className ? ' ' + className : '')} aria-hidden="true">
+      {STRIPES.map((c, i) => <i key={c} style={{ background: c, ['--i' as string]: i } as CSSProperties} />)}
+      {notches?.map(n => <b key={n} className="notch" style={{ left: typeof n === 'number' ? `${n}%` : n }} />)}
+    </div>
+  )
+}
+
+// =====================================================================================
+// Dust: the speckle that rises off the stripes. Particles drift, twinkle and part around the pointer.
+// =====================================================================================
+export function Dust({ density = 1 }: { density?: number }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const cv = ref.current!
+    const ctx = cv.getContext('2d')
+    if (!ctx) return
+    const still = reducedMotion()
+    let w = 0, h = 0, dpr = 1, raf = 0, visible = true
+    type P = { x: number; y: number; ox: number; oy: number; c: number; s: number; f: number; ph: number; a: number }
+    let ps: P[] = []
+    const mouse = { x: -999, y: -999 }
+    const seed = () => {
+      const r = cv.getBoundingClientRect()
+      w = r.width; h = r.height; dpr = Math.min(2, devicePixelRatio || 1)
+      cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr)
+      const n = Math.round((w * h) / 120 * density)
+      ps = Array.from({ length: n }, () => {
+        const t = Math.pow(Math.random(), 3.1) // dense at the bottom
+        const y = h - t * h
+        const c = t < 0.18 ? (Math.random() < 0.5 ? 2 : 1) : t < 0.5 ? (Math.random() < 0.6 ? 1 : 0) : 0
+        return { x: Math.random() * w, y, ox: 0, oy: 0, c, s: Math.random() < 0.2 ? 2.2 : 1.4, f: 0.6 + Math.random() * 1.6, ph: Math.random() * 6.3, a: 0.35 + (1 - t) * 0.65 }
+      })
+    }
+    seed()
+    const ro = new ResizeObserver(seed); ro.observe(cv)
+    const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting }); io.observe(cv)
+    const move = (e: PointerEvent) => { const r = cv.getBoundingClientRect(); mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top }
+    const leave = () => { mouse.x = mouse.y = -999 }
+    window.addEventListener('pointermove', move, { passive: true })
+    document.addEventListener('pointerleave', leave)
+    const cols = ['#FFB72B', '#FF8A1E', '#EE4B26']
+    const draw = (now: number) => {
+      raf = requestAnimationFrame(draw)
+      if (!visible) return
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      ctx.clearRect(0, 0, w, h)
+      for (let c = 0; c < 3; c++) {
+        ctx.fillStyle = cols[c]
+        for (const p of ps) {
+          if (p.c !== c) continue
+          if (!still) {
+            const dx = p.x + p.ox - mouse.x, dy = p.y + p.oy - mouse.y, d2 = dx * dx + dy * dy
+            if (d2 < 9000) { const d = Math.sqrt(d2) || 1, k = (1 - d / 95) * 3.2; p.ox += (dx / d) * k; p.oy += (dy / d) * k }
+            p.ox *= 0.93; p.oy *= 0.93
+          }
+          const tw = still ? 1 : 0.55 + 0.45 * Math.sin(now / 1000 * p.f + p.ph)
+          ctx.globalAlpha = p.a * tw
+          ctx.fillRect(p.x + p.ox, p.y + p.oy + (still ? 0 : Math.sin(now / 2400 + p.ph) * 1.2), p.s, p.s)
+        }
+      }
+      ctx.globalAlpha = 1
+    }
+    raf = requestAnimationFrame(draw)
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); window.removeEventListener('pointermove', move); document.removeEventListener('pointerleave', leave) }
+  }, [density])
+  return <canvas ref={ref} className="dust" aria-hidden="true" />
+}

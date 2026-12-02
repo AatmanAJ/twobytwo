@@ -338,3 +338,82 @@ function relax(chart: Chart, L: Layout, hard: Rect[]): Map<string, { x: number; 
  * Dense mode: names sit beside their avatar (below, right, left, above or diagonal), pushed further out
  * with a leader line when it's crowded. A name that still can't fit gets a numbered badge and a key entry.
  */
+function denseLabels(chart: Chart, L: Layout, theme: Theme, spots: Map<string, { x: number; y: number }>, hard: Rect[], lines: Rect[]) {
+  const { plot, s } = L
+  const ringW = ringWidth(chart, s)
+  const ns = Math.max(11, Math.min(22, chart.style.avatarSize * s * 0.31))
+  const A = itemArea(chart, L)
+  const pos = (it: Item) => { const p = spots.get(it.id); return { x: r1(p ? p.x : A.x + (it.x / 100) * A.w), y: r1(p ? p.y : A.y + (1 - it.y / 100) * A.h) } }
+  const obst: Rect[] = [...hard]
+  for (const it of chart.items) {
+    const { x, y } = pos(it)
+    if (it.kind === 'text' && !it.image) {
+      const fs = 21 * s * (it.size ?? 1) * Math.max(0.8, chart.style.avatarSize / 92)
+      const w = textWidth(it.name, fs, 0.6) + fs * 1.4
+      obst.push({ x: x - w / 2, y: y - fs, w, h: fs * 2 })
+    } else {
+      const r = (chart.style.avatarSize * (it.size ?? 1) * s) / 2 + ringW
+      obst.push({ x: x - r, y: y - r, w: r * 2, h: r * 2 })
+    }
+  }
+  const names: SceneNode[] = [], leaders: SceneNode[] = []
+  const badges = new Map<string, number>()
+  const key: { n: number; label: string; id: string }[] = []
+  const inside = (r: Rect) => r.x >= plot.x + 2 && r.x + r.w <= plot.x + plot.w - 2 && r.y >= plot.y + 2 && r.y + r.h <= plot.y + plot.h - 2
+  // crowded items choose first, so they get the close spots
+  const people = chart.items.filter(it => !(it.kind === 'text' && !it.image) && it.name)
+  const crowd = new Map(people.map(it => { const p = pos(it); return [it.id, people.reduce((n, o) => { const q = pos(o); return n + (Math.hypot(q.x - p.x, q.y - p.y) < chart.style.avatarSize * s * 2.2 ? 1 : 0) }, 0)] }))
+  const order = [...people].sort((a, b) => crowd.get(b.id)! - crowd.get(a.id)! || pos(a).y - pos(b).y || pos(a).x - pos(b).x)
+  for (const it of order) {
+    // no @ in a crowd: shorter names fit beside more avatars and read cleaner
+    const label = it.name.replace(/^@/, '')
+    const { x: px, y: py } = pos(it)
+    const r = (chart.style.avatarSize * (it.size ?? 1) * s) / 2 + ringW
+    const w = textWidth(label, ns, 0.56) + 4 * s, h = ns * 1.3
+    const g = 4 * s
+    let best: { rect: Rect; cost: number; far: boolean } | null = null
+    for (let k = 0; k <= 6; k++) {
+      const d = k * ns * 0.6
+      const c = r * 0.72
+      const cands: [Rect, number][] = [
+        [{ x: px - w / 2, y: py + r + g + d * 0.8, w, h }, 0],
+        [{ x: px + r + g + d, y: py - h / 2, w, h }, 1],
+        [{ x: px - r - g - d - w, y: py - h / 2, w, h }, 1.4],
+        [{ x: px - w / 2, y: py - r - g - h - d * 0.8, w, h }, 2],
+        [{ x: px + c + d * 0.7, y: py + c + d * 0.7, w, h }, 3],
+        [{ x: px + c + d * 0.7, y: py - c - h - d * 0.7, w, h }, 3],
+        [{ x: px - c - w - d * 0.7, y: py + c + d * 0.7, w, h }, 3.3],
+        [{ x: px - c - w - d * 0.7, y: py - c - h - d * 0.7, w, h }, 3.3],
+      ]
+      for (const [rect, pen] of cands) {
+        if (!inside(rect)) continue
+        const hitsN = hitCount(rect, obst)
+        if (hitsN) continue
+        const cost = k * 6 + pen + hitCount(rect, lines) * 4
+        if (!best || cost < best.cost) best = { rect, cost, far: k >= 2 }
+      }
+      if (best && best.cost < (k + 1) * 6) break
+    }
+    if (!best) {
+      const n = key.length + 1
+      badges.set(it.id, n)
+      key.push({ n, label, id: it.id })
+      continue
+    }
+    const R = best.rect
+    obst.push(R)
+    const cxr = R.x + R.w / 2, cyr = R.y + R.h / 2
+    if (best.far) {
+      // leader from the avatar edge to the nearest point of the name
+      const tx = Math.min(R.x + R.w, Math.max(R.x, px)), ty = Math.min(R.y + R.h, Math.max(R.y, py))
+      const dx = tx - px, dy = ty - py, dl = Math.hypot(dx, dy) || 1
+      if (dl > r + 3 * s) leaders.push({ t: 'path', k: 'ld-' + it.id, a: { d: `M${r1(px + (dx / dl) * r)} ${r1(py + (dy / dl) * r)} L${r1(tx)} ${r1(ty)}`, stroke: theme.muted, 'stroke-width': r1(1 * s), opacity: 0.45 } })
+    }
+    names.push({ t: 'g', k: 'n-' + it.id, a: { 'data-label-for': it.id, class: 'tbt-name' }, c: [
+      { t: 'text', a: { x: r1(cxr), y: r1(cyr + ns * 0.35), 'text-anchor': 'middle', 'font-family': FONT.sans, 'font-weight': 600, 'font-size': r1(ns), fill: theme.text, stroke: theme.bg, 'stroke-width': r1(ns * 0.22), 'stroke-opacity': 0.85, 'stroke-linejoin': 'round', 'paint-order': 'stroke' }, c: [label] },
+    ] })
+  }
+  return { names, leaders, badges, key }
+}
+
+/** Placeholder under a photo (and when there is none): a quiet tinted disc with initials, not a loud colour blob. */

@@ -248,3 +248,11 @@ test('remix a built-in template into your own and edit it', async ({ page }) => 
   await page.getByTestId('cat-mine').click()
   await expect(page.getByTestId('my-template-card')).toContainText('Poster types, my rules')
 })
+
+test('make a template from scratch', async ({ page }) => {
+  await page.goto('/')
+  await page.getByTestId('create-template').click()
+  await expect(page).toHaveURL(/\/template\//)
+  await page.getByTestId('use-this-template').click()
+  await expect(page).toHaveURL(/\/edit\//)
+})

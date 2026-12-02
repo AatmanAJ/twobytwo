@@ -449,3 +449,55 @@ export function IsoBoard({ tokens, quads, axes, interactive = true, onMove, fit 
     </div>
   )
 }
+
+function AxisTag({ text }: { text: string }) {
+  const w = Math.max(40, text.length * 6.3 + 18)
+  return (
+    <g className="axtag-in">
+      <rect x={-w / 2} y={-10} width={w} height={20} rx={3} className="axtag-bg" />
+      <text y={4} textAnchor="middle" className="axtag-tx">{text}</text>
+    </g>
+  )
+}
+
+/** A token is drawn at radius 30 and scaled. Real handles get their photo; archetypes get the default-avatar silhouette. */
+function TokenFace({ t }: { t: Token }) {
+  const src = t.kind === 'ghost' ? null : resolveAvatar({ kind: t.kind, handle: t.handle, domain: t.domain, name: t.label } as Item)
+  const lw = Math.max(40, t.label.length * 6.6 + 16)
+  return (
+    <g>
+      <g className="face">
+        {t.id === 'you' && <circle r="31.5" className="pulse" />}
+        <circle r="31.5" className="tok-ring" />
+        <circle r="27" className="tok-bg" />
+        {src
+          ? <><text className="tok-ini" y="7" textAnchor="middle">{t.label.replace(/^@/, '').slice(0, 2).toUpperCase()}</text>
+              <image href={src} x="-27" y="-27" width="54" height="54" clipPath="url(#iso-face)" preserveAspectRatio="xMidYMid slice" onError={e => { e.currentTarget.style.display = 'none' }} /></>
+          : <GlyphArt g={t.glyph ?? 'me'} />}
+      </g>
+      <g className="tok-label">
+        <rect x="0" y="-10" width={lw} height="20" rx="10" />
+        <text x={lw / 2} y="4" textAnchor="middle">{t.label}</text>
+      </g>
+    </g>
+  )
+}
+
+/** Line-art badges for the archetypes: drawn like the reference's isometric objects, ink with one red accent.
+ *  Kept as markup strings so the same drawings can also become image data URIs for charts. */
+const GLYPHS: Record<Glyph, string> = {
+  thread: '<text class="gl-serif" x="-1" y="9" text-anchor="middle">1/</text><circle class="gl-red" cx="13" cy="-11" r="3"/>',
+  coin: [8, 2, -4].map((y, i) => `<path d="M-12,${y} v4 a12,4.2 0 0 0 24,0 v-4" class="gl-fill"/><ellipse cx="0" cy="${y}" rx="12" ry="4.2" class="${i === 2 ? 'gl-redfill' : 'gl-fill'}"/>`).join(''),
+  reply: '<path d="M-14,-11 h28 a4,4 0 0 1 4,4 v13 a4,4 0 0 1 -4,4 h-14 l-8,7 v-7 h-6 a4,4 0 0 1 -4,-4 v-13 a4,4 0 0 1 4,-4z" class="gl-fill"/>' + [-7, 0, 7].map(x => `<circle cx="${x}" cy="-1" r="2.1" class="gl-red"/>`).join(''),
+  me: '<circle r="14" class="gl-fill"/><circle cx="-5" cy="-3" r="1.9" class="gl-ink"/><circle cx="5" cy="-3" r="1.9" class="gl-ink"/><path d="M-6,6 h12" class="gl-line"/><path d="M13,-14 q3,5 0,7 q-3,-2 0,-7z" class="gl-red"/>',
+  box: '<path d="M0,-14 L13,-7 L13,8 L0,15 L-13,8 L-13,-7Z" class="gl-fill"/><path d="M-13,-7 L0,0 L13,-7 M0,0 V15" class="gl-line"/><path d="M-6.5,-10.5 L6.5,-3.5" class="gl-redline"/>',
+  hash: '<text class="gl-mono" x="0" y="6" text-anchor="middle"><tspan class="gl-red-tx">#</tspan>47</text>',
+  grid: '<rect x="-13" y="-11" width="26" height="22" rx="1.5" class="gl-fill"/><path d="M-13,-3.7 h26 M-13,3.7 h26 M-4.3,-11 v22 M4.3,-11 v22" class="gl-line thin"/><rect x="-13" y="-11" width="8.7" height="7.3" class="gl-redfill"/>',
+  nft: '<path d="M0,-15 L13,-7.5 L13,7.5 L0,15 L-13,7.5 L-13,-7.5Z" class="gl-fill"/><rect x="-5" y="-5" width="10" height="10" class="gl-redfill"/>',
+  bars: '<path d="M-14,12 H14" class="gl-line"/>' + [[-10, 8], [-2, 14], [6, 22]].map(([x, h], i) => `<rect x="${x}" y="${12 - h}" width="6" height="${h}" class="${i === 2 ? 'gl-redfill' : 'gl-fill'}"/>`).join(''),
+  pen: '<path d="M0,-14 L9,2 L3,12 H-3 L-9,2Z" class="gl-fill"/><path d="M0,-14 V2" class="gl-line"/><circle cx="0" cy="3" r="2.4" class="gl-red"/>',
+}
+function GlyphArt({ g }: { g: Glyph }) {
+  return <g className="gl" dangerouslySetInnerHTML={{ __html: GLYPHS[g] }} />
+}
+const GLYPH_CSS = '.gl-fill{fill:#fff;stroke:#0A0A0A;stroke-width:2.1;stroke-linejoin:round}.gl-redfill{fill:#E5321D;stroke:#0A0A0A;stroke-width:2.1}.gl-line{fill:none;stroke:#0A0A0A;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}.thin{stroke-width:1.4}.gl-redline{fill:none;stroke:#E5321D;stroke-width:2.6}.gl-red{fill:#E5321D}.gl-ink{fill:#0A0A0A}.gl-serif{font-family:Georgia,serif;font-style:italic;font-size:27px;fill:#0A0A0A}.gl-mono{font-family:Menlo,monospace;font-size:16px;font-weight:700;fill:#0A0A0A}.gl-red-tx{fill:#E5321D}'

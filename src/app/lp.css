@@ -143,3 +143,62 @@ body:has(.lp) { background: #0A0A0A; }
 .hero-board { position: absolute !important; z-index: 3; right: 1vw; top: 64px; width: min(60%, 980px); bottom: calc(var(--bot) * -.82 - var(--band)); }
 .hero-hint { position: absolute; z-index: 4; right: calc(var(--in) + clamp(18px, 3.4vw, 56px) + 46px); bottom: calc(var(--bot) - 4px + clamp(18px, 3vh, 28px)); display: flex; align-items: center; gap: 10px; margin: 0; font-size: 10.5px; color: rgba(255, 255, 255, .5); animation: rise 1s 2s var(--ease) both; pointer-events: none; }
 .hero-hint span { font-family: var(--mono); letter-spacing: .08em; text-transform: uppercase; color: #fff; padding-right: 10px; border-right: 1px solid rgba(255, 255, 255, .25); }
+
+/* ======================================================================
+   ISO BOARD
+   ====================================================================== */
+.iso { position: relative; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+.iso > svg { position: absolute; inset: 0; overflow: visible; }
+.iso polygon { stroke-linejoin: round; }
+.iso .top, .iso .side, .iso .b-top { fill: var(--iso-face); stroke: var(--iso-line); stroke-width: 1.25; transition: fill .4s; }
+.iso .band { fill: var(--iso-line); }
+.iso .base .side { fill: var(--iso-line); }
+.iso .axis { fill: none; stroke: var(--iso-line); stroke-width: 1.1; vector-effect: non-scaling-stroke; opacity: .9; }
+.iso .inset { fill: none; stroke: var(--iso-line); stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; opacity: .3; }
+.iso .dot { fill: var(--iso-line); opacity: .22; }
+.iso .qlabel { font-family: var(--mono); font-size: 2.5px; font-weight: 600; letter-spacing: .12em; fill: var(--iso-line); opacity: .5; transition: fill .3s, opacity .3s; }
+.iso .ghost { fill: none; stroke: rgba(255, 255, 255, .26); stroke-width: 1; stroke-dasharray: 4 5; }
+.iso[data-mode] svg[data-hot='0'] .t0 .top, .iso svg[data-hot='1'] .t1 .top, .iso svg[data-hot='2'] .t2 .top, .iso svg[data-hot='3'] .t3 .top { fill: var(--iso-tint); }
+.iso svg[data-hot='0'] .t0 .qlabel, .iso svg[data-hot='1'] .t1 .qlabel, .iso svg[data-hot='2'] .t2 .qlabel, .iso svg[data-hot='3'] .t3 .qlabel { fill: var(--red); opacity: 1; }
+.iso .tile.glow .top { fill: #FFF2DC; }
+.iso .tile.glow .qlabel { fill: var(--red); opacity: 1; }
+.iso .axtag-bg { fill: var(--iso-line); }
+.iso .axtag-tx { fill: var(--iso-face); font-family: var(--mono); font-size: 10.5px; font-weight: 600; letter-spacing: .02em; }
+.iso .axtag-g { animation: rise .8s 1.2s var(--ease) both; }
+.iso .stem { fill: none; stroke: var(--iso-line); stroke-width: 1; stroke-dasharray: 2 3; opacity: .55; }
+.iso .pin { fill: var(--iso-line); }
+.iso .shadow { fill: #000; }
+.iso .proj { fill: none; stroke: var(--red); stroke-width: 1.3; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; opacity: 0; transition: opacity .2s; }
+.iso[data-mode='drag'] .proj { opacity: 1; }
+.iso .ripple { fill: none; stroke: var(--red); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.iso .body { cursor: grab; touch-action: none; }
+.iso[data-mode='drag'] .body { cursor: grabbing; }
+.iso .tok > g { transform-box: fill-box; transition: transform .35s var(--ease); }
+.iso .body:hover .tok > g { transform: translateY(-1px); }
+.iso .tok-label { transition: opacity .3s; }
+.iso .tok-ring { fill: var(--iso-face); stroke: var(--iso-line); stroke-width: 2.2; }
+.iso .tok-bg { fill: #ECECE8; }
+.iso .sil circle, .iso .sil ellipse { fill: #B9B9B3; }
+.iso .tok image { pointer-events: none; }
+.iso .tok-label rect { fill: var(--iso-face); stroke: var(--iso-line); stroke-width: 1.4; }
+.iso .tok-label text { font-family: var(--mono); font-size: 10.5px; font-weight: 600; fill: var(--iso-line); }
+.iso .real .tok-label rect { fill: var(--iso-line); }
+.iso .real .tok-label text { fill: var(--iso-face); }
+.iso .body.you .tok-ring { stroke: var(--red); stroke-width: 4; }
+.iso .body.you .tok-label rect { fill: var(--red); stroke: var(--red); }
+.iso .body.you .tok-label text { fill: #fff; }
+.iso-read { position: absolute; left: 0; top: 0; z-index: 6; display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 10px; border-radius: 3px; background: var(--red); color: #fff; font-size: 11.5px; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .2s; }
+.iso-read span { font-family: var(--mono); font-size: 10.5px; opacity: .85; font-variant-numeric: tabular-nums; }
+.iso-read b { font-weight: 600; }
+.iso-read.on { opacity: 1; }
+.iso[data-mode='drag'] .iso-read { background: var(--red); }
+.iso:not([data-mode='drag']) .iso-read { background: var(--iso-line); color: var(--iso-face); }
+.iso [data-anchor] { position: absolute; left: 0; top: 0; z-index: 5; will-change: transform; }
+
+/* ======================================================================
+   SECTIONS
+   ====================================================================== */
+.sec { position: relative; padding: clamp(14px, 2vw, 28px) var(--in); background: var(--g); }
+.frame { position: relative; }
+.frame.dashed, .card.dashed { border: 1px dashed var(--dashc); }
+.frame-tag { position: absolute; left: 18px; top: 0; transform: translateY(-50%); padding: 0 8px; background: var(--w); font-family: var(--mono); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--mut2); }

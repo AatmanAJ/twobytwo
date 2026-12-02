@@ -161,3 +161,9 @@ export const templates: Template[] = [
     style: { theme: 'paper', quadrantTint: false },
   }),
 ]
+
+export function getTemplate(id: string): Template | undefined {
+  return templates.find(t => t.id === id)
+}
+
+registerTemplates(getTemplate)

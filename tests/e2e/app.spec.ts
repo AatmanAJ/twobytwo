@@ -36,3 +36,14 @@ test('gallery filters by category and search', async ({ page }) => {
   await page.getByTestId('template-search').fill('alignment')
   await expect(cards.first()).toContainText(/alignment/i)
 })
+
+test('opening a template shows its cells and axes', async ({ page }) => {
+  const errs = errors(page)
+  await page.goto('/')
+  await page.getByTestId('template-card').filter({ hasText: /poster/i }).first().click()
+  await expect(page).toHaveURL(/\/(new|edit)/)
+  const canvas = page.getByTestId('canvas')
+  await expect(canvas).toContainText(/Shitposter/i)
+  await expect(canvas).toContainText(/Ships/i)
+  expect(errs).toEqual([])
+})

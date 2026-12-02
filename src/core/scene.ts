@@ -265,3 +265,76 @@ function itemNodes(chart: Chart, item: Item, L: Layout, theme: Theme, opts: Scen
  * Display-only relaxation: nudges items so avatars, names, text stickers, axis tags and cell labels
  * don't overlap. Each item stays close to its true spot and inside the cell it was placed in.
  */
+function relax(chart: Chart, L: Layout, hard: Rect[]): Map<string, { x: number; y: number }> {
+  const { plot, s } = L
+  const A = itemArea(chart, L)
+  const nameSize = Math.max(13, 17 * s * Math.min(1.35, Math.max(0.8, chart.style.avatarSize / 92)))
+  const ringW = ringWidth(chart, s)
+  const gap = 8 * s
+  const cw = plot.w / chart.grid.cols, ch = plot.h / chart.grid.rows
+  const nodes = chart.items.map(it => {
+    const ax = A.x + (it.x / 100) * A.w, ay = A.y + (1 - it.y / 100) * A.h
+    let w: number, h: number, top: number
+    if (it.kind === 'text' && !it.image) {
+      const fs = 21 * s * (it.size ?? 1) * Math.max(0.8, chart.style.avatarSize / 92)
+      w = textWidth(it.name, fs, 0.6) + fs * 1.4; h = fs * 2; top = -h / 2
+    } else {
+      const size = chart.style.avatarSize * (it.size ?? 1) * s + ringW * 2
+      const label = it.handle && it.name === it.handle && it.kind !== 'domain' ? '@' + it.handle : it.name
+      const nw = chart.style.showNames && it.name && chart.style.density !== 'dense' ? textWidth(label, nameSize, 0.58) + nameSize * 0.9 : 0
+      w = Math.max(size, nw); top = -size / 2; h = size + (nw ? nameSize * 1.55 + 5 * s : 0)
+    }
+    const col = Math.min(chart.grid.cols - 1, Math.max(0, Math.floor((ax - plot.x) / cw)))
+    const row = Math.min(chart.grid.rows - 1, Math.max(0, Math.floor((ay - plot.y) / ch)))
+    const maxD = Math.max(w, h) * 0.9
+    return { id: it.id, ax, ay, x: ax, y: ay, w, h, top, col, row, maxD }
+  })
+  const vLines = Array.from({ length: chart.grid.cols - 1 }, (_, i) => plot.x + (i + 1) * cw)
+  const hLines = Array.from({ length: chart.grid.rows - 1 }, (_, i) => plot.y + (i + 1) * ch)
+  const rect = (n: typeof nodes[number]): Rect => ({ x: n.x - n.w / 2 - gap / 2, y: n.y + n.top - gap / 2, w: n.w + gap, h: n.h + gap })
+  const push = (r: Rect, o: Rect): [number, number] | null => {
+    const ox = Math.min(r.x + r.w, o.x + o.w) - Math.max(r.x, o.x)
+    const oy = Math.min(r.y + r.h, o.y + o.h) - Math.max(r.y, o.y)
+    if (ox <= 0 || oy <= 0) return null
+    const cx = r.x + r.w / 2 - (o.x + o.w / 2), cy = r.y + r.h / 2 - (o.y + o.h / 2)
+    return ox < oy ? [cx >= 0 ? ox : -ox, 0] : [0, cy >= 0 ? oy : -oy]
+  }
+  for (let iter = 0; iter < 200; iter++) {
+    let moved = false
+    for (let i = 0; i < nodes.length; i++) {
+      const a = nodes[i]
+      for (const o of hard) { const p = push(rect(a), o); if (p) { a.x += p[0] * 0.6; a.y += p[1] * 0.6; moved = true } }
+      // keep footprints off the axis / grid lines so nothing straddles a line
+      const r = rect(a)
+      for (const X of vLines) if (r.x < X && X < r.x + r.w) { a.x += (a.x >= X ? X - r.x : X - (r.x + r.w)) * 0.5; moved = true }
+      for (const Y of hLines) if (r.y < Y && Y < r.y + r.h) { const c = r.y + r.h / 2; a.y += (c >= Y ? Y - r.y : Y - (r.y + r.h)) * 0.5; moved = true }
+      for (let j = i + 1; j < nodes.length; j++) {
+        const b = nodes[j]
+        const p = push(rect(a), rect(b))
+        if (!p) continue
+        // push along the line between centres (so clamped items can slide sideways), as far as the overlap
+        const mag = Math.hypot(p[0], p[1])
+        let vx = a.x - b.x, vy = (a.y + a.top + a.h / 2) - (b.y + b.top + b.h / 2)
+        const vl = Math.hypot(vx, vy) || 1
+        if (Math.hypot(vx, vy) < 1e-3) { vx = 1; vy = 0.3 }
+        a.x += (vx / vl) * mag * 0.3; a.y += (vy / vl) * mag * 0.3; b.x -= (vx / vl) * mag * 0.3; b.y -= (vy / vl) * mag * 0.3
+        moved = true
+      }
+    }
+    for (const n of nodes) {
+      const dx = n.x - n.ax, dy = n.y - n.ay, d = Math.hypot(dx, dy)
+      if (d > n.maxD) { n.x = n.ax + (dx / d) * n.maxD; n.y = n.ay + (dy / d) * n.maxD }
+      const x0 = plot.x + n.col * cw + 2, x1 = plot.x + (n.col + 1) * cw - 2, y0 = plot.y + n.row * ch + 2, y1 = plot.y + (n.row + 1) * ch - 2
+      n.x = Math.min(x1, Math.max(x0, n.x)); n.y = Math.min(y1, Math.max(y0, n.y))
+      n.x = Math.min(plot.x + plot.w - n.w / 2, Math.max(plot.x + n.w / 2, n.x))
+      n.y = Math.min(plot.y + plot.h - n.h - n.top, Math.max(plot.y - n.top, n.y))
+    }
+    if (!moved) break
+  }
+  return new Map(nodes.map(n => [n.id, { x: n.x, y: n.y }]))
+}
+
+/**
+ * Dense mode: names sit beside their avatar (below, right, left, above or diagonal), pushed further out
+ * with a leader line when it's crowded. A name that still can't fit gets a numbered badge and a key entry.
+ */

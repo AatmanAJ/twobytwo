@@ -12,3 +12,15 @@ const openEditor = async (page: Page, template = 'x-poster-types') => {
   await expect(page.getByTestId('canvas')).toBeVisible()
 }
 const addInput = (page: Page) => page.getByTestId('add-input')
+
+test('landing page sells the product and shows the template gallery', async ({ page }) => {
+  const errs = errors(page)
+  await page.goto('/')
+  await expect(page).toHaveTitle(/twobytwo/i)
+  await expect(page.locator('h1')).toBeVisible()
+  const cards = page.getByTestId('template-card')
+  expect(await cards.count()).toBeGreaterThanOrEqual(12)
+  await expect(page.getByText(/MCP/).first()).toBeVisible()
+  await expect(page.getByText(/MIT/).first()).toBeVisible()
+  expect(errs).toEqual([])
+})

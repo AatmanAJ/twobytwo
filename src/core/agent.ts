@@ -204,3 +204,5 @@ export async function callTool(rt: AgentRuntime, name: string, args: Record<stri
     return { content: [text(`Error: ${(e as Error).message}`)], isError: true }
   }
 }
+
+export { toSVG }

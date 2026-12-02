@@ -459,3 +459,58 @@ body:has(.lp) { background: #0A0A0A; }
 .lp .copy-btn { border-radius: 3px; }
 .iso .pulse { fill: none; stroke: var(--red); stroke-width: 3; transform-box: fill-box; transform-origin: center; animation: pulse 1.8s ease-out infinite; }
 @keyframes pulse { from { transform: scale(1); opacity: .8; } to { transform: scale(1.7); opacity: 0; } }
+/* template cards: on hover the chart lifts off the card into the isometric view of the hero */
+.lp .tpl-card[data-tilt], .lp .lib-card[data-tilt] { transform: none !important; }
+.lp .tpl-card[data-tilt]::after, .lp .lib-card[data-tilt]::after { display: none; }
+.lp .tpl-card .thumb, .lp .lib-card .thumb { perspective: 1100px; overflow: visible; }
+.lp .tpl-card .thumb > svg, .lp .lib-card .thumb > svg { transform-origin: 50% 60%; transition: transform .7s var(--ease), box-shadow .7s var(--ease); }
+.lp .tpl-card:hover .thumb > svg, .lp .lib-card:hover .thumb > svg { transform: translateY(-4%) rotateX(38deg) rotateZ(-24deg) scale(.86); box-shadow: 0 0 0 1.25px #0A0A0A, 0 7px 0 0 #0A0A0A, 0 26px 30px -12px rgba(0, 0, 0, .35); }
+@media (prefers-reduced-motion: reduce) { .lp .tpl-card:hover .thumb > svg { transform: none; } }
+.lp .tpl-new { justify-content: center; text-align: center; background: repeating-linear-gradient(-45deg, transparent 0 9px, color-mix(in srgb, var(--k) 3.5%, transparent) 9px 10px), var(--w); }
+.lp .tpl-new .plus { width: 44px; height: 44px; border-radius: 5px; border: 1px solid var(--k); border-bottom-width: 5px; background: var(--w); color: var(--k); box-shadow: none; transition: transform .15s var(--ease), border-bottom-width .15s, background-color .2s, color .2s; }
+.lp .tpl-new:hover .plus { transform: translateY(3px); border-bottom-width: 2px; background: var(--k); color: var(--w); }
+.lp .tpl-new .nm { font-family: var(--serif); font-size: 22px; font-weight: 400; }
+.lp .tpl-card:hover .thumb > svg, .lp .lib-card:hover .thumb > svg { transform: translateY(-3%) rotateX(38deg) rotateZ(-24deg) scale(.8); }
+.iso-stack .mini-shadow { fill: #000; opacity: .14; }
+.iso-stack .mini-stem { stroke: var(--iso-line); stroke-width: 1; stroke-dasharray: 2 2; opacity: .6; }
+.iso-stack .mini-ring { fill: #ECECE8; stroke: var(--iso-line); stroke-width: 1.4; }
+.iso-stack .mini-head, .iso-stack .mini-body { fill: #B9B9B3; }
+.iso-stack .mini.hot .mini-ring { fill: #FFE3C2; }
+.iso-stack .mini.hot .mini-head, .iso-stack .mini.hot .mini-body { fill: #F08A24; }
+
+/* ======================================================================
+   ONE FRAME. Every section is a sheet inside the black frame, separated
+   by black seams; the stripes run edge to edge across frame and sheet.
+   ====================================================================== */
+.lp { --seam: 16px; --band: 50px; background: var(--frame); }
+.lp { --sheet-k: #121212; }
+.hero { --band: 50px; background: var(--frame); }
+.hero-bot { background: var(--frame); }
+.lsheet-k { background: var(--sheet-k); box-shadow: inset 0 0 0 1px #262626; }
+.hero .lsheet-k { box-shadow: inset 1px 0 0 #262626, inset -1px 0 0 #262626, inset 0 -1px 0 #262626; }
+.stripes { height: 50px; }
+.mid-band, .foot-band { --band: 50px; }
+.sec { background: transparent; padding: var(--seam) var(--in) 0; }
+.sec-format { padding-bottom: 0; }
+.lp-story { background: transparent; }
+.sec-why { margin: var(--seam) var(--in) 0; padding: clamp(64px, 8vw, 120px) clamp(16px, 3.5vw, 56px) clamp(40px, 5vw, 72px); background: var(--g); }
+.sec-agents { padding-top: var(--seam); }
+.lp-sec { margin: var(--seam) var(--in) 0; padding: clamp(56px, 7vw, 110px) clamp(16px, 3.5vw, 56px) clamp(40px, 5vw, 72px); background: var(--g); }
+.sec-final { margin: var(--seam) var(--in) 0; background: var(--sheet-k); box-shadow: inset 0 0 0 1px #262626; padding-top: clamp(96px, 10vw, 140px); scroll-margin-top: 80px; }
+.lp-foot { margin-top: var(--seam); }
+.lp-nav.docked { left: var(--in); right: var(--in); border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
+:root[data-mode='dark'] .lp { --sheet-k: #151515; }
+.lp .logo span { font-family: var(--serif); font-weight: 450; font-size: 21px; letter-spacing: -.02em; }
+
+/* glyph badges */
+.iso .gl .gl-fill { fill: var(--iso-face); stroke: var(--iso-line); stroke-width: 2.1; stroke-linejoin: round; }
+.iso .gl .gl-redfill { fill: var(--red); stroke: var(--iso-line); stroke-width: 2.1; }
+.iso .gl .gl-line { fill: none; stroke: var(--iso-line); stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+.iso .gl .gl-line.thin { stroke-width: 1.4; }
+.iso .gl .gl-redline { fill: none; stroke: var(--red); stroke-width: 2.6; }
+.iso .gl .gl-red { fill: var(--red); }
+.iso .gl .gl-ink { fill: var(--iso-line); }
+.iso .gl .gl-serif { font-family: var(--serif); font-style: italic; font-size: 27px; fill: var(--iso-line); }
+.iso .gl .gl-mono { font-family: var(--mono); font-size: 16px; font-weight: 700; fill: var(--iso-line); letter-spacing: -.04em; }
+.iso .gl .gl-red-tx { fill: var(--red); }
+.iso .anon .tok-bg { fill: var(--iso-face); }

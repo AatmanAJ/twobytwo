@@ -338,3 +338,89 @@ export function chartFromQuery(p: URLSearchParams, getTemplate?: (id: string) =>
     style,
   })
 }
+
+let templateLookup: ((id: string) => { chart: Chart } | undefined) | null = null
+export function registerTemplates(fn: (id: string) => { chart: Chart } | undefined) { templateLookup = fn }
+const lazyTemplate = (id: string) => templateLookup?.(id)
+
+// ---------- layout helpers ----------
+
+/** Push overlapping items apart (in 0–100 plot units). Items that don't overlap stay put. */
+export function declutter(items: Item[], opts: { minDistance?: number; iterations?: number } = {}): Item[] {
+  const min = opts.minDistance ?? 8
+  const pts = items.map(i => ({ ...i }))
+  for (let iter = 0; iter < (opts.iterations ?? 300); iter++) {
+    let moved = false
+    for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
+      const a = pts[i], b = pts[j]
+      let dx = b.x - a.x, dy = b.y - a.y
+      let d = Math.hypot(dx, dy)
+      if (d >= min) continue
+      if (d < 1e-6) { const ang = (i * 2.399 + j * 1.13) % (Math.PI * 2); dx = Math.cos(ang); dy = Math.sin(ang); d = 1 }
+      const push = (min - d) / 2 + 0.01
+      const ux = dx / d, uy = dy / d
+      a.x -= ux * push; a.y -= uy * push
+      b.x += ux * push; b.y += uy * push
+      for (const p of [a, b]) {
+        if (p.x < 0) p.x = 0; if (p.x > 100) p.x = 100
+        if (p.y < 0) p.y = 0; if (p.y > 100) p.y = 100
+      }
+      moved = true
+    }
+    if (!moved) break
+  }
+  return pts.map(p => ({ ...p, x: round(p.x), y: round(p.y) }))
+}
+
+export function avatarUrl(item: Pick<Item, 'kind' | 'handle' | 'domain' | 'image' | 'emoji'>, opts: { proxy?: string } = {}): string | null {
+  if (item.image) return item.image
+  const base = opts.proxy ? opts.proxy.replace(/\/$/, '') : 'https://unavatar.io'
+  if (item.kind === 'domain' && item.domain) {
+    const d = cleanDomain(item.domain)
+    return opts.proxy ? `${base}/domain/${d}` : `${base}/${d}`
+  }
+  if ((PLATFORMS as readonly string[]).includes(item.kind) && item.handle) {
+    const h = item.handle.replace(/^@/, '').toLowerCase()
+    return `${base}/${item.kind}/${encodeURIComponent(h)}`
+  }
+  return null
+}
+
+export function emojiUrl(emoji: string): string {
+  const cps = [...emoji].map(c => c.codePointAt(0)!).filter(c => c !== 0xfe0f).map(c => c.toString(16))
+  return `https://cdn.jsdelivr.net/gh/jdecked/twemoji@15.1.0/assets/svg/${cps.join('-')}.svg`
+}
+
+export function initials(name: string): string {
+  const w = name.replace(/^@/, '').split(/[\s._-]+/).filter(Boolean)
+  return ((w[0]?.[0] ?? '?') + (w.length > 1 ? w[1][0] : w[0]?.[1] ?? '')).toUpperCase()
+}
+
+/** Which cell (row-major) a point falls in. */
+export function cellIndex(chart: Chart, item: { x: number; y: number }) {
+  const { cols, rows } = chart.grid
+  const c = Math.min(cols - 1, Math.floor((item.x / 100) * cols))
+  const r = Math.min(rows - 1, Math.floor(((100 - item.y) / 100) * rows))
+  return r * cols + c
+}
+
+export function describeChart(chart: Chart): string {
+  const { x, y } = chart.axes
+  const lines = [
+    `# ${chart.title}`,
+    chart.subtitle ? chart.subtitle : '',
+    `X axis: ${x.min || 'low'} (0) → ${x.max || 'high'} (100)`,
+    `Y axis: ${y.min || 'low'} (0) → ${y.max || 'high'} (100)`,
+    `Grid: ${chart.grid.cols}x${chart.grid.rows}, theme ${chart.style.theme}, ${chart.items.length} item(s)`,
+    '',
+  ].filter((l, i) => l || i > 2)
+  const ranked = [...chart.items].sort((a, b) => b.x + b.y - (a.x + a.y))
+  const lean = (v: number, lo: string, hi: string) => v >= 66 ? `strongly ${hi}` : v > 55 ? `leans ${hi}` : v <= 33 ? `strongly ${lo}` : v < 45 ? `leans ${lo}` : 'neutral'
+  for (const it of ranked) {
+    const cell = chart.cells?.[cellIndex(chart, it)]
+    const who = it.handle ? `${it.name} (${it.kind === 'x' ? '@' : it.kind + ':'}${it.handle})` : it.domain ? `${it.name} (${it.domain})` : it.emoji && it.name !== it.emoji ? `${it.emoji} ${it.name}` : it.name
+    lines.push(`- ${who} at x=${it.x}, y=${it.y}: ${lean(it.x, x.min || 'low', x.max || 'high')}, ${lean(it.y, y.min || 'low', y.max || 'high')}${cell ? ` — in "${cell}"` : ''}`)
+  }
+  if (!ranked.length) lines.push('(no items yet)')
+  return lines.join('\n')
+}

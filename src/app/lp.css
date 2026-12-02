@@ -648,3 +648,48 @@ body:has(.lp) { background: #0A0A0A; }
 .iso-arg { position: absolute; z-index: 8; transform: translate(-50%, 0); padding: 3px 8px; border-radius: 3px; background: #FFB72B; color: #0A0A0A; font-family: var(--mono); font-size: 11px; font-weight: 700; white-space: nowrap; pointer-events: none; animation: arg 1.1s var(--ease) forwards; }
 @keyframes arg { 0% { opacity: 0; translate: 0 6px; scale: .8; } 15% { opacity: 1; translate: 0 0; scale: 1; } 70% { opacity: 1; } 100% { opacity: 0; translate: 0 -26px; } }
 .sec-final h2 { animation: flap .5s var(--ease); }
+/* story chart reads as the same object as the hero board */
+.post-chart { box-shadow: 0 0 0 1.25px #0A0A0A, 0 calc(7px + (1 - var(--en)) * 10px) 0 0 #0A0A0A, 0 calc(24px + (1 - var(--en)) * 40px) calc(34px + (1 - var(--en)) * 30px) -14px rgba(0, 0, 0, calc(.22 + (1 - var(--en)) * .18)); }
+.w-looks .on { translate: none; }
+.story-rail button { color: #8A8A84; font-size: 11px; }
+.story-rail span { opacity: 1; }
+.story-rail .on { color: var(--k); }
+/* hero hints */
+.hero-fig { color: #5C5C56; font-size: 12.5px; }
+.plot { height: 44px; }
+.plot label { color: #5C5C56; }
+.plot input, .plot .at { font-size: 16px; }
+.plot input { width: 170px; }
+.tpl-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.tpl-bar .cat-tabs { margin: 0; }
+.tpl-bar .search { flex: none; width: 260px; height: 32px; }
+@media (max-width: 860px) { .tpl-bar { flex-direction: column-reverse; align-items: stretch; } .tpl-bar .search { width: 100%; } }
+
+/* why: export sizes fan */
+.sizes { position: absolute; right: 76px; top: 30px; width: min(44%, 330px); height: auto; overflow: visible; pointer-events: none; }
+.sizes .sz { transform: translateY(calc(var(--i) * -9px)); transition: transform .8s var(--ease); }
+.card:hover .sizes .sz { transform: translateY(calc(var(--i) * -19px)); }
+.sizes .sz-top { fill: var(--w); stroke: var(--k); stroke-width: 1.2; }
+.sizes .sz-top.last { fill: #FFF3E6; }
+.sizes .sz-side { fill: var(--k); stroke: var(--k); stroke-width: 1.2; }
+.sizes .sz-cross { stroke: var(--k); stroke-width: .5; fill: none; opacity: .45; }
+.sizes .sz-tag rect { fill: var(--w); stroke: var(--k); stroke-width: 1; }
+.sizes .sz-tag text { font-family: var(--mono); font-size: 9px; font-weight: 600; fill: var(--k); }
+.sizes .sz:last-child .sz-tag rect { fill: var(--red); stroke: var(--red); }
+.sizes .sz:last-child .sz-tag text { fill: #fff; }
+.ramp-card p { max-width: 300px; }
+.ramp-card { min-height: 360px; }
+.sizes .sz-lead { stroke: var(--k); stroke-width: .8; stroke-dasharray: 2 2; fill: none; opacity: .5; }
+.sizes .sz-tag { transition: transform .8s var(--ease); }
+/* why: paste a link, get the person */
+.paste { display: flex; align-items: center; gap: 10px; margin-top: 22px; min-height: 44px; }
+.paste-in { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid var(--k); border-radius: 3px; font-family: var(--mono); font-size: 12.5px; color: var(--k); white-space: nowrap; overflow: hidden; }
+.paste-in svg { flex: none; color: var(--mut2); }
+.paste-in .caret { display: inline-block; width: 1.5px; height: 15px; background: var(--red); animation: caret 1s steps(1) infinite; }
+.paste-arrow { color: var(--mut2); font-family: var(--mono); }
+.paste-out { display: inline-flex; flex-direction: column; align-items: center; gap: 3px; width: 70px; opacity: 0; transform: scale(.6) translateY(6px); transition: opacity .3s, transform .5s cubic-bezier(.34, 1.56, .64, 1); }
+.paste-out.in { opacity: 1; transform: none; }
+.paste-out .face { box-shadow: 0 0 0 1.5px var(--k), 0 3px 0 0 var(--k); background: #fff; }
+.paste-out em { font-style: normal; font-family: var(--mono); font-size: 10px; color: var(--k); white-space: nowrap; }
+@media (max-width: 860px) { .sizes { position: relative; right: auto; top: auto; width: 100%; margin: 10px 0 0; } .ramp-card { padding-bottom: 150px; } }
+.iso .tok-ini { font-family: var(--mono); font-size: 18px; font-weight: 700; fill: var(--iso-line); opacity: .7; }

@@ -213,3 +213,82 @@ export function Why() {
 }
 
 /** Five export sizes as isometric sheets; they fan apart when the card is hovered. */
+const SIZES: [string, number, number][] = [['1.91:1', 1.91, 1], ['16:9', 16, 9], ['4:5', 4, 5], ['9:16', 9, 16], ['1:1', 1, 1]]
+function IsoSizes() {
+  const W = 330, H = 220
+  const C: Cam = { a: 45 * Math.PI / 180, e: 30 * Math.PI / 180, k: 2.1, ox: 118, oy: 150 }
+  return (
+    <svg className="sizes" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+      {SIZES.map(([name, a, b], i) => {
+        const m = 46 / Math.max(a, b), w = a * m, h = b * m
+        const x0 = 50 - w / 2, x1 = 50 + w / 2, y0 = 50 - h / 2, y1 = 50 + h / 2
+        const sd = sides(C, x0, x1, y0, y1, 0, -2.2)
+        const [rx, ry] = proj(C, x1, 50, 0)
+        const ty = 150 - i * 24 + 16
+        return (
+          <g key={name} className="sz" style={{ ['--i' as string]: i } as CSSProperties}>
+            <polygon className="sz-side" points={pts(sd.right)} /><polygon className="sz-side" points={pts(sd.front)} />
+            <polygon className={'sz-top' + (i === SIZES.length - 1 ? ' last' : '')} points={pts(topFace(C, x0, x1, y0, y1, 0))} />
+            <g transform={planeMatrix(C, 0)}><path className="sz-cross" d={`M${x0 + 3},50H${x1 - 3}M50,${100 - y1 + 3}V${100 - y0 - 3}`} /></g>
+            <path className="sz-lead" d={`M${rx.toFixed(1)},${ry.toFixed(1)} L${(W - 74).toFixed(1)},${ty}`} />
+            <g className="sz-tag" transform={`translate(${W - 72} ${ty})`}><rect x="0" y="-8" width={name.length * 6.4 + 10} height="16" rx="2" /><text x="5" y="3.6">{name}</text></g>
+          </g>
+        )
+      })}
+    </svg>
+  )
+}
+
+/** "Every profile": a pasted link turns into the person, over and over. */
+const PASTES: { url: string; item: Partial<Item>; name: string }[] = [
+  { url: 'x.com/karpathy', item: { kind: 'x', handle: 'karpathy' }, name: '@karpathy' },
+  { url: 'github.com/torvalds', item: { kind: 'github', handle: 'torvalds' }, name: 'torvalds' },
+  { url: 'anthropic.com', item: { kind: 'domain', domain: 'anthropic.com' }, name: 'Anthropic' },
+  { url: 'youtube.com/@3blue1brown', item: { kind: 'youtube', handle: '3blue1brown' }, name: '3Blue1Brown' },
+]
+function PasteDemo() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [i, setI] = useState(0), [n, setN] = useState(0)
+  useEffect(() => {
+    const el = ref.current!
+    let on = false, t = 0
+    const io = new IntersectionObserver(([e]) => { on = e.isIntersecting })
+    io.observe(el)
+    const id = setInterval(() => {
+      if (!on || reducedMotion()) return
+      t++
+      setN(c => { const L = PASTES[i].url.length; if (c < L + 14) return c + 1; setI(v => (v + 1) % PASTES.length); return 0 })
+    }, 55)
+    return () => { clearInterval(id); io.disconnect(); void t }
+  }, [i])
+  const p = PASTES[i], L = p.url.length, typed = reducedMotion() ? p.url : p.url.slice(0, Math.min(n, L)), done = reducedMotion() || n >= L + 2
+  return (
+    <div className="paste" ref={ref} aria-hidden="true">
+      <div className="paste-in"><Icon name="link" size={13} /><span>{typed}</span>{!done && <i className="caret" />}</div>
+      <span className="paste-arrow">→</span>
+      <span className={'paste-out' + (done ? ' in' : '')} key={i}>
+        <Face item={{ ...p.item, name: p.name } as Item} size={34} />
+        <em>{p.name}</em>
+      </span>
+    </div>
+  )
+}
+
+/** The little keycap in a card corner, as in the reference. Presses when the card is hovered. */
+function KeyCap({ icon }: { icon: string }) {
+  return <span className="keycap" aria-hidden="true"><Icon name={icon} size={13} /></span>
+}
+
+// =====================================================================================
+// STORY — one chart, pinned, that changes as you scroll.
+// =====================================================================================
+const CAST: (Partial<Item> & { t: string })[] = [
+  { id: 's1', kind: 'x', handle: 'karpathy', name: 'karpathy', x: 84, y: 86, t: '@karpathy' },
+  { id: 's2', kind: 'x', handle: 'simonw', name: 'simonw', x: 61, y: 67, t: '@simonw' },
+  { id: 's3', kind: 'x', handle: 'rauchg', name: 'rauchg', x: 66, y: 91, t: '@rauchg' },
+  { id: 's4', kind: 'domain', domain: 'cursor.com', name: 'Cursor', x: 89, y: 61, t: 'cursor.com' },
+  { id: 's5', kind: 'image', image: glyphUri('reply'), name: 'reply guys', x: 30, y: 34, t: '"reply guys"' },
+  { id: 's6', kind: 'image', image: glyphUri('box'), name: 'silent shippers', x: 76, y: 24, t: '"silent shippers"' },
+  { id: 's7', kind: 'image', image: glyphUri('coin'), name: 'course sellers', x: 22, y: 70, t: '"course sellers"' },
+  { id: 'me', kind: 'image', image: glyphUri('me'), name: 'me, honestly', x: 18, y: 20, t: '"me, honestly"' },
+]

@@ -227,3 +227,114 @@ export function decodeTemplate(code: string): SharedTemplate {
 
 const EMOJI_RE = /^(\p{Extended_Pictographic}(?:️|‍\p{Extended_Pictographic}|\p{Emoji_Modifier})*|\p{Regional_Indicator}{2})/u
 const DOMAIN_RE = /^(?:https?:\/\/)?(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})(?:\/\S*)?$/i
+const HANDLE_RE = /^@?[A-Za-z0-9_.-]{1,64}$/
+const PROFILE_URL_RE = /^(?:https?:\/\/)?(?:www\.|mobile\.)?(x\.com|twitter\.com|github\.com|bsky\.app\/profile|youtube\.com\/@?|instagram\.com|tiktok\.com\/@|reddit\.com\/u(?:ser)?|twitch\.tv|threads\.net\/@)\/?([A-Za-z0-9_.-]+)\/?$/i
+const URL_HOST_KIND: [RegExp, ItemKind][] = [
+  [/^(x|twitter)\.com/, 'x'], [/^github/, 'github'], [/^bsky/, 'bluesky'], [/^youtube/, 'youtube'],
+  [/^instagram/, 'instagram'], [/^tiktok/, 'tiktok'], [/^reddit/, 'reddit'], [/^twitch/, 'twitch'], [/^threads/, 'threads'],
+]
+const IMG_URL_RE = /^(https?:\/\/\S+\.(?:png|jpe?g|gif|webp|svg|avif)(?:\?\S*)?|data:image\/[a-z+]+;base64,[A-Za-z0-9+/=]+)$/i
+const PLATFORM_ALIASES: Record<string, ItemKind> = {
+  x: 'x', twitter: 'x', gh: 'github', github: 'github', bsky: 'bluesky', bluesky: 'bluesky', yt: 'youtube', youtube: 'youtube',
+  ig: 'instagram', instagram: 'instagram', tiktok: 'tiktok', tt: 'tiktok', reddit: 'reddit', twitch: 'twitch', threads: 'threads',
+  domain: 'domain', site: 'domain', img: 'image', image: 'image', text: 'text',
+}
+
+export function cleanDomain(s: string): string {
+  return s.trim().replace(/^https?:\/\//i, '').replace(/^www\./i, '').split(/[/?#]/)[0].toLowerCase()
+}
+
+/** Parse one token (without coordinates) into an item, or null when it isn't recognisable on its own. */
+function parseToken(body: string, strict: boolean): Partial<Item> | null {
+  const t = body.trim()
+  if (!t) return null
+  const q = t.match(/^"(.*)"$|^'(.*)'$/)
+  if (q) return { kind: 'text', name: (q[1] ?? q[2]).trim() }
+  if (t.startsWith('@') && HANDLE_RE.test(t)) return { kind: 'x', handle: t.slice(1), name: t.slice(1) }
+  const pu = t.match(PROFILE_URL_RE)
+  if (pu) {
+    const kind = URL_HOST_KIND.find(([re]) => re.test(pu[1].toLowerCase()))?.[1] ?? 'x'
+    return { kind, handle: pu[2], name: pu[2] }
+  }
+  if (IMG_URL_RE.test(t)) return { kind: 'image', image: t, name: t.startsWith('data:') ? 'Image' : (t.split('/').pop() || 'Image').split(/[?.]/)[0] }
+  const pf = t.match(/^([a-z]+):(.+)$/i)
+  if (pf && PLATFORM_ALIASES[pf[1].toLowerCase()]) {
+    const kind = PLATFORM_ALIASES[pf[1].toLowerCase()]
+    const v = pf[2].trim()
+    if (kind === 'domain') return { kind, domain: cleanDomain(v), name: cleanDomain(v) }
+    if (kind === 'image') return { kind, image: v, name: 'Image' }
+    if (kind === 'text') return { kind, name: v }
+    const h = v.replace(/^@/, '')
+    return HANDLE_RE.test(h) ? { kind, handle: h, name: h } : null
+  }
+  const em = t.match(EMOJI_RE)
+  if (em) return { kind: 'emoji', emoji: em[1], name: t.slice(em[1].length).trim() || em[1] }
+  const dm = t.match(DOMAIN_RE)
+  if (dm && !/\s/.test(t)) return { kind: 'domain', domain: dm[1].toLowerCase(), name: dm[1].toLowerCase() }
+  return strict ? null : { kind: 'text', name: t }
+}
+
+const COORD_RE = /^(.*?)\s*[:=@]\s*(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)\s*$/s
+
+/**
+ * Parse human shorthand into items.
+ *   "@karpathy:80,90; github:torvalds; 🤡 Clown:10,10; openai.com; \"Plain\":5,5"
+ * Segments split on ; and newlines. A segment without coordinates may hold
+ * several handles separated by spaces or commas. Coordinates are 0–100.
+ */
+export function parseItems(text: string, startIndex = 0): Item[] {
+  const out: Partial<Item>[] = []
+  for (const seg of text.split(/[;\n]+/)) {
+    const s = seg.trim()
+    if (!s) continue
+    const m = s.match(COORD_RE)
+    if (m && m[1].trim()) {
+      const it = parseToken(m[1], false)
+      if (it) out.push({ ...it, x: Number(m[2]), y: Number(m[3]) })
+      continue
+    }
+    const parts = s.split(/[\s,]+/).filter(Boolean)
+    const parsed = parts.map(p => parseToken(p, true))
+    if (parts.length > 1 && parsed.every(p => p && p.kind !== 'emoji')) out.push(...(parsed as Partial<Item>[]))
+    else { const it = parseToken(s, false); if (it) out.push(it) }
+  }
+  return out.map((it, i) => normalizeItem(it, startIndex + i))
+}
+
+// ---------- URL API ----------
+
+const pair = (v: string | null) => {
+  if (!v) return undefined
+  const [min, ...rest] = v.split(/\s*(?:,|\||↔|<->)\s*/)
+  return { min: min ?? '', max: rest.join(', ') }
+}
+
+export function chartFromQuery(p: URLSearchParams, getTemplate?: (id: string) => { chart: Chart } | undefined): Chart {
+  const code = p.get('c')
+  const tpl = p.get('tpl')
+  let base: Chart = code ? decodeChart(code) : tpl ? decodeTemplate(tpl).chart : createChart({ title: 'Untitled chart' })
+  const tid = p.get('template') || p.get('t')
+  if (tid) {
+    const t = (getTemplate ?? lazyTemplate)(tid)
+    if (t) base = normalizeChart(JSON.parse(JSON.stringify(t.chart)))
+  }
+  const x = pair(p.get('x')), y = pair(p.get('y'))
+  const style: Record<string, unknown> = { ...base.style }
+  for (const k of ['theme', 'aspect', 'shape', 'font', 'axisLabels', 'density', 'axisStyle'] as const) if (p.get(k)) style[k] = p.get(k)
+  if (p.get('size')) style.avatarSize = Number(p.get('size'))
+  if (p.get('names')) style.showNames = p.get('names') !== '0'
+  if (p.get('guides')) style.guides = p.get('guides') !== '0'
+  const g = p.get('grid')?.match(/^(\d)x(\d)$/)
+  const items = p.get('items') ? parseItems(p.get('items')!, base.items.length) : []
+  return normalizeChart({
+    ...base,
+    title: p.get('title') ?? base.title,
+    subtitle: p.get('subtitle') ?? base.subtitle,
+    credit: p.get('credit') ?? base.credit,
+    axes: { x: x ?? base.axes.x, y: y ?? base.axes.y },
+    grid: g ? { cols: +g[1], rows: +g[2] } : base.grid,
+    cells: p.get('cells') ? p.get('cells')!.split('|') : base.cells,
+    items: [...base.items, ...items],
+    style,
+  })
+}

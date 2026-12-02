@@ -162,3 +162,8 @@ test('drop an image file onto the canvas adds it', async ({ page }) => {
   await page.getByTestId('file-input').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
   await expect(items(page)).toHaveCount(1)
 })
+
+test('switching to a 3x3 alignment grid renders 9 cells', async ({ page }) => {
+  await openEditor(page, 'alignment')
+  await expect(page.locator('[data-testid="canvas"] [data-cell]')).toHaveCount(9)
+})

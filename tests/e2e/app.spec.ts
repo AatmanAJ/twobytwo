@@ -103,3 +103,12 @@ test('edit title and axis labels inline', async ({ page }) => {
   await expect(page.getByTestId('canvas')).toContainText('Who actually ships?')
   await expect(page.getByTestId('canvas')).toContainText('Ships daily')
 })
+
+test('theme switch restyles the chart', async ({ page }) => {
+  await openEditor(page)
+  const svg = page.locator('[data-testid="canvas"] svg[data-theme]').first()
+  const t0 = await svg.getAttribute('data-theme')
+  await page.getByTestId('theme-ink').click()
+  await expect(svg).toHaveAttribute('data-theme', 'ink')
+  expect(t0).not.toBe('ink')
+})

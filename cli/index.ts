@@ -99,3 +99,52 @@ async function mcpServer() {
   })
   await server.connect(new StdioServerTransport())
 }
+
+async function main() {
+  const { pos, flags } = args(process.argv.slice(2))
+  const cmd = pos[0]
+  if (flags.version) return out(VERSION)
+  if (!cmd || flags.help || cmd === 'help') return out(HELP)
+  switch (cmd) {
+    case 'templates':
+      return out(templates.map(t => `${t.id.padEnd(20)} ${t.category.padEnd(8)} ${t.name}`).join('\n'))
+    case 'themes':
+      return out(Object.values(themes).map(t => `${t.id.padEnd(12)} ${t.name}${t.dark ? ' (dark)' : ''}`).join('\n'))
+    case 'schema':
+      return out(JSON.stringify((await import('../src/core')).chartJsonSchema, null, 2))
+    case 'new': {
+      const q = new URLSearchParams()
+      for (const k of ['template', 'title', 'subtitle', 'x', 'y', 'items', 'theme', 'grid', 'cells', 'aspect', 'credit']) if (typeof flags[k] === 'string') q.set(k, flags[k] as string)
+      if (q.get('template') && !getTemplate(q.get('template')!)) throw new Error(`unknown template ${q.get('template')} (see: twobytwo templates)`)
+      let chart = chartFromQuery(q, getTemplate)
+      if (flags.tidy) chart = { ...chart, items: declutter(chart.items) }
+      return out(JSON.stringify(chart, null, 2))
+    }
+    case 'add': {
+      const chart = readChart(pos[1])
+      chart.items.push(...parseItems(pos.slice(2).join(' '), chart.items.length))
+      if (flags.tidy) chart.items = declutter(chart.items)
+      return out(JSON.stringify(normalizeChart(chart), null, 2))
+    }
+    case 'render': {
+      if (!pos[1]) throw new Error('usage: twobytwo render <chart.json> -o out.png')
+      const chart = readChart(pos[1])
+      const o = typeof flags.o === 'string' ? flags.o : (typeof flags.out === 'string' ? flags.out : 'chart.png')
+      const svg = await svgFor(chart, Boolean(flags.offline))
+      if (extname(o) === '.svg') writeFileSync(o, svg)
+      else writeFileSync(o, await renderPng(svg, flags.width ? Number(flags.width) : undefined))
+      process.stderr.write(`wrote ${o}\n`)
+      return
+    }
+    case 'url':
+      return out(shareUrl(typeof flags.base === 'string' ? flags.base : BASE, readChart(pos[1])))
+    case 'describe':
+      return out(describeChart(readChart(pos[1])))
+    case 'mcp':
+      return mcpServer()
+    default:
+      throw new Error(`unknown command "${cmd}". Try: twobytwo --help`)
+  }
+}
+
+main().catch(e => { process.stderr.write(`twobytwo: ${(e as Error).message}\n`); process.exit(1) })

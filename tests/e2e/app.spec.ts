@@ -127,3 +127,17 @@ test('export a PNG download', async ({ page }) => {
   expect([...b.subarray(0, 4)]).toEqual([137, 80, 78, 71])
   expect(b.length).toBeGreaterThan(20_000)
 })
+
+test('share link restores the exact chart in a fresh page', async ({ page, context }) => {
+  await openEditor(page, 'blank')
+  await page.getByTestId('title-input').fill('Shared chart 123')
+  await addInput(page).fill('@one @two @three')
+  await addInput(page).press('Enter')
+  await page.getByTestId('share').click()
+  const link = await page.getByTestId('share-url').inputValue()
+  expect(link).toMatch(/\/c(#c=|\/)[A-Za-z0-9_-]+/)
+  const p2 = await context.newPage()
+  await p2.goto(link)
+  await expect(p2.getByTestId('canvas')).toContainText('Shared chart 123')
+  await expect(p2.locator('[data-testid="canvas"] [data-item-id]')).toHaveCount(3)
+})

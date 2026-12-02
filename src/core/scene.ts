@@ -123,3 +123,145 @@ export function layout(chart: Chart): Layout {
   }
   return { W, H, s, pad, titleLines, titleSize, subtitleLines, subtitleSize, plot, footerY: H - pad * 0.7 - footer - stripeH + footer * 0.62, stripeH, tags: { outside, ls, h: tagH, gap, xRotated } }
 }
+
+export interface Rect { x: number; y: number; w: number; h: number }
+
+/** The rectangle item centres map onto: the plot inset so avatars and names stay inside the frame. */
+export function itemArea(chart: Chart, L: Layout = layout(chart)): Rect {
+  const { plot, s } = L
+  const half = (chart.style.avatarSize * s) / 2
+  const name = chart.style.showNames && chart.style.density !== 'dense' ? Math.max(13, 17 * s * Math.min(1.35, Math.max(0.8, chart.style.avatarSize / 92))) * 1.7 : 0
+  const mx = Math.min(plot.w * 0.2, half + 12 * s)
+  // equal top/bottom inset keeps y=50 on the middle line, so items never cross into the wrong cell
+  const bottom = Math.min(plot.h * 0.25, half + name + 10 * s)
+  const top = bottom
+  return { x: plot.x + mx, y: plot.y + top, w: plot.w - mx * 2, h: plot.h - top - bottom }
+}
+const hits = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+const hitCount = (r: Rect, list: Rect[]) => list.reduce((n, o) => n + (hits(r, o) ? 1 : 0), 0)
+
+const ringWidth = (chart: Chart, s: number) => chart.style.density === 'dense' ? Math.max(1.5, 2 * s) : Math.max(2, 3 * s * Math.min(1.5, chart.style.avatarSize / 72))
+const hash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0 }
+
+function itemNodes(chart: Chart, item: Item, L: Layout, theme: Theme, opts: SceneOptions, obstacles: Rect[], hardCount: number, lines: Rect[], names: SceneNode[], placed: Map<string, { x: number; y: number }>, badge?: number): SceneNode {
+  const { plot, s } = L
+  const A = itemArea(chart, L)
+  const at0 = placed.get(item.id)
+  let px = r1(at0 ? at0.x : A.x + (item.x / 100) * A.w)
+  let py = r1(at0 ? at0.y : A.y + (1 - item.y / 100) * A.h)
+  const size = chart.style.avatarSize * (item.size ?? 1) * s
+  const half = size / 2
+  const ring = item.color || (chart.style.density === 'dense' && !theme.dark ? '#FFFFFF' : theme.ring)
+  const sid = (opts.idPrefix ?? '') + item.id.replace(/[^A-Za-z0-9_-]/g, '_')
+  const selected = opts.selected?.includes(item.id)
+  const nodes: SceneNode[] = []
+  const nameSize = Math.max(13, 17 * s * Math.min(1.35, Math.max(0.8, chart.style.avatarSize / 92)))
+
+  if (item.kind === 'text' && !item.image) {
+    // sticker-style pill
+    const fs = 21 * s * (item.size ?? 1) * Math.max(0.8, chart.style.avatarSize / 92)
+    const w = textWidth(item.name, fs, 0.6) + fs * 1.4
+    const h = fs * 2
+    const at = (dx: number, dy: number): Rect => ({ x: px + dx - w / 2 - 16 * s, y: py + dy - h / 2 - 14 * s, w: w + 32 * s, h: h + 28 * s })
+    const blocked = (r: Rect) => hitCount(r, obstacles) + hitCount(r, lines)
+    let ox = 0, oy = 0
+    if (blocked(at(0, 0))) {
+      // spiral search for the nearest free spot that keeps the pill on its own side of the centre
+      const cxp = plot.x + plot.w / 2, cyp = plot.y + plot.h / 2
+      const inside = (r: Rect) => r.x >= plot.x && r.x + r.w <= plot.x + plot.w && r.y >= plot.y && r.y + r.h <= plot.y + plot.h
+      const sameSide = (dx: number, dy: number) => ((px + dx - cxp) * (px - cxp) >= 0 ? 0 : 1) + ((py + dy - cyp) * (py - cyp) >= 0 ? 0 : 1)
+      let best = Infinity
+      const step = 10 * s
+      for (let dy = -16; dy <= 16; dy++) for (let dx = -16; dx <= 16; dx++) {
+        const r = at(dx * step, dy * step)
+        if (!inside(r)) continue
+        const cost = hitCount(r, obstacles) * 100 + hitCount(r, lines) * 30 + sameSide(dx * step, dy * step) * 60 + Math.hypot(dx, dy * 1.4)
+        if (cost < best) { best = cost; ox = dx * step; oy = dy * step }
+      }
+    }
+    obstacles.push(at(ox, oy))
+    px = r1(px + ox); py = r1(py + oy)
+    nodes.push(
+      { t: 'rect', a: { x: r1(-w / 2 + 3 * s), y: r1(-h / 2 + 4 * s), width: r1(w), height: r1(h), rx: r1(h / 2), fill: theme.dark ? '#000' : '#0B0B0B', opacity: 0.18 } },
+      { t: 'rect', a: { x: r1(-w / 2), y: r1(-h / 2), width: r1(w), height: r1(h), rx: r1(h / 2), fill: item.color || theme.labelBg, stroke: theme.bg, 'stroke-width': r1(2 * s) } },
+      { t: 'text', a: { x: 0, y: r1(fs * 0.36), 'text-anchor': 'middle', 'font-family': FONT.sans, 'font-weight': 600, 'font-size': r1(fs), fill: item.color ? '#FFFFFF' : theme.labelText }, c: [item.name] },
+    )
+    if (selected) nodes.unshift({ t: 'rect', a: { x: r1(-w / 2 - 7 * s), y: r1(-h / 2 - 7 * s), width: r1(w + 14 * s), height: r1(h + 14 * s), rx: r1(h / 2 + 7 * s), fill: 'none', stroke: theme.accent, 'stroke-width': r1(2.5 * s), 'stroke-dasharray': `${r1(6 * s)} ${r1(4 * s)}` } })
+    return { t: 'g', k: item.id, a: { 'data-item-id': item.id, transform: `translate(${px} ${py})`, class: 'tbt-item' }, c: nodes }
+  }
+
+  const clipShape = (inset: number): SceneNode => chart.style.shape === 'circle'
+    ? { t: 'circle', a: { cx: 0, cy: 0, r: r1(half - inset) } }
+    : { t: 'rect', a: { x: r1(-half + inset), y: r1(-half + inset), width: r1(size - inset * 2), height: r1(size - inset * 2), rx: r1(chart.style.shape === 'rounded' ? size * 0.24 : size * 0.06) } }
+  const shape = (inset: number, attrs: Record<string, string | number>): SceneNode => { const n = clipShape(inset); n.a = { ...n.a, ...attrs }; return n }
+
+  const isDense = chart.style.density === 'dense'
+  const ringW = ringWidth(chart, s)
+  if (selected) nodes.push(shape(-ringW - 6 * s, { fill: 'none', stroke: theme.accent, 'stroke-width': r1(2.5 * s), 'stroke-dasharray': `${r1(6 * s)} ${r1(4 * s)}` }))
+  // drop shadow + ring
+  const shadow = shape(-ringW, { fill: '#000', opacity: isDense ? (theme.dark ? 0.35 : 0.08) : theme.dark ? 0.45 : 0.16 })
+  shadow.a = { ...shadow.a, transform: isDense ? `translate(0 ${r1(2 * s)})` : `translate(${r1(2 * s)} ${r1(5 * s)})` }
+  nodes.push(shadow, shape(-ringW, { fill: ring }))
+
+  const href = opts.resolve ? opts.resolve(item) : avatarUrl(item)
+  if (opts.ghost?.(item)) {
+    const hue = hash(item.id) % 360
+    const fg = theme.dark ? `hsl(${hue} 8% 38%)` : `hsl(${hue} 14% 80%)`
+    nodes.push(
+      { t: 'clipPath', a: { id: `clip-${sid}` }, c: [clipShape(0)] },
+      shape(0, { fill: theme.dark ? `hsl(${hue} 8% 22%)` : `hsl(${hue} 16% 93%)` }),
+      { t: 'g', a: { 'clip-path': `url(#clip-${sid})`, fill: fg }, c: [
+        { t: 'circle', a: { cx: 0, cy: r1(-size * 0.1), r: r1(size * 0.17) } },
+        { t: 'circle', a: { cx: 0, cy: r1(size * 0.47), r: r1(size * 0.33) } },
+      ] },
+    )
+  } else if (item.kind === 'emoji' && !item.image) {
+    nodes.push(shape(0, { fill: theme.dark ? '#1C1C1C' : '#FFFFFF' }))
+    if (opts.emoji === 'image') {
+      const e = href || emojiUrl(item.emoji || '⭐')
+      nodes.push({ t: 'image', a: { href: e, x: r1(-half * 0.66), y: r1(-half * 0.66), width: r1(size * 0.66), height: r1(size * 0.66) } })
+    } else {
+      nodes.push({ t: 'text', a: { x: 0, y: r1(size * 0.2), 'text-anchor': 'middle', 'font-size': r1(size * 0.56), 'font-family': "'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif" }, c: [item.emoji || '⭐'] })
+    }
+  } else if (href) {
+    nodes.push(
+      { t: 'clipPath', a: { id: `clip-${sid}` }, c: [clipShape(0)] },
+      ...fallback(item, size, theme, shape),
+      { t: 'image', a: { href, x: r1(-half), y: r1(-half), width: r1(size), height: r1(size), preserveAspectRatio: 'xMidYMid slice', 'clip-path': `url(#clip-${sid})` } },
+    )
+  } else {
+    nodes.push(...fallback(item, size, theme, shape))
+  }
+
+  if (badge) {
+    const br = Math.max(8 * s, size * 0.17)
+    nodes.push({ t: 'g', a: { 'data-key': badge, transform: `translate(${r1(half * 0.74)} ${r1(half * 0.74)})` }, c: [
+      { t: 'circle', a: { r: r1(br), fill: theme.bg, stroke: theme.text, 'stroke-width': r1(1.4 * s) } },
+      { t: 'text', a: { y: r1(br * 0.38), 'text-anchor': 'middle', 'font-family': FONT.sans, 'font-weight': 700, 'font-size': r1(br * 1.1), fill: theme.text }, c: [String(badge)] },
+    ] })
+  }
+  if (chart.style.showNames && item.name && chart.style.density !== 'dense') {
+    const label = item.handle && item.name === item.handle && item.kind !== 'domain' ? '@' + item.handle : item.name
+    const w = textWidth(label, nameSize, 0.58) + nameSize * 0.9
+    const below = half + ringW + 5 * s + nameSize * 0.72
+    const above = -(half + ringW + 5 * s + nameSize * 0.68)
+    const rectAt = (ly: number): Rect => ({ x: px - w / 2, y: py + ly - nameSize * 0.82, w, h: nameSize * 1.5 })
+    const hard = obstacles.slice(0, hardCount)
+    const plotRect = (r: Rect) => r.y + r.h > plot.y + plot.h ? 1 : r.y < plot.y ? 1 : 0
+    const cost = (ly: number) => hitCount(rectAt(ly), hard) * 4 + plotRect(rectAt(ly)) * 3 + hitCount(rectAt(ly), obstacles.slice(hardCount)) + hitCount(rectAt(ly), lines) * 2
+    const ly = cost(below) <= cost(above) + 3 ? below : above
+    obstacles.push(rectAt(ly))
+    // names live in their own layer above every avatar, so a neighbour never hides them
+    names.push({ t: 'g', k: 'n-' + item.id, a: { 'data-label-for': item.id, transform: `translate(${px} ${py})`, class: 'tbt-name' }, c: [
+      { t: 'rect', a: { x: r1(-w / 2), y: r1(ly - nameSize * 0.82), width: r1(w), height: r1(nameSize * 1.5), rx: r1(nameSize * 0.75), fill: theme.bg, opacity: 0.92 } },
+      { t: 'text', a: { x: 0, y: r1(ly + nameSize * 0.18), 'text-anchor': 'middle', 'font-family': FONT.sans, 'font-weight': 600, 'font-size': r1(nameSize), fill: theme.text }, c: [label] },
+    ] })
+  }
+  obstacles.push({ x: px - half - ringW, y: py - half - ringW, w: size + ringW * 2, h: size + ringW * 2 })
+  return { t: 'g', k: item.id, a: { 'data-item-id': item.id, transform: `translate(${px} ${py})`, class: 'tbt-item' }, c: nodes }
+}
+
+/**
+ * Display-only relaxation: nudges items so avatars, names, text stickers, axis tags and cell labels
+ * don't overlap. Each item stays close to its true spot and inside the cell it was placed in.
+ */

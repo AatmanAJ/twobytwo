@@ -595,3 +595,103 @@ export function Dust({ density = 1 }: { density?: number }) {
   }, [density])
   return <canvas ref={ref} className="dust" aria-hidden="true" />
 }
+
+// =====================================================================================
+// The model, drawn: three layers of a chart pulled apart. Hover and they spread further.
+// =====================================================================================
+const MINIS: [number, number, boolean][] = [[22, 72, false], [36, 84, false], [16, 30, false], [70, 74, true], [84, 64, true], [62, 88, true], [78, 24, false]]
+export function IsoStack() {
+  const box = useRef<HTMLDivElement>(null)
+  const svg = useRef<SVGSVGElement>(null)
+  const [w, setW] = useState(0)
+  const spread = useRef({ v: 0, t: 0.55, vel: 0 })
+  const yaw = useRef({ t: 0, v: 0 })
+  useEffect(() => {
+    const el = box.current!
+    const ro = new ResizeObserver(() => setW(el.getBoundingClientRect().width)); ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  useEffect(() => {
+    if (!w) return
+    const root = svg.current!
+    const still = reducedMotion()
+    const h = w * 0.92
+    let raf = 0, last = performance.now(), on = false
+    const io = new IntersectionObserver(([e]) => { on = e.isIntersecting; if (on) spread.current.t = Math.max(spread.current.t, 0.55) }, { threshold: 0.3 })
+    io.observe(root)
+    const tick = (now: number) => {
+      raf = requestAnimationFrame(tick)
+      if (!on) { last = now; return }
+      const dt = Math.min(0.033, (now - last) / 1000); last = now
+      const S = spread.current
+      const tgt = S.t + (still ? 0 : Math.sin(now / 1600) * 0.05)
+      S.vel += ((tgt - S.v) * 60 - S.vel * 9) * dt; S.v += S.vel * dt
+      const Y = yaw.current; Y.v += (Y.t - Y.v) * 0.06
+      const C: Cam = { a: (45 + (still ? 0 : Y.v * 12)) * D, e: 30 * D, k: (w * 0.7) / 141.4, ox: w * 0.47, oy: h * 0.68 }
+      const gapH = 16 + S.v * 30
+      root.querySelectorAll<SVGGElement>('.layer').forEach((g, i) => {
+        const hh = i * gapH
+        g.querySelector('.top')!.setAttribute('points', pts(topFace(C, 0, 100, 0, 100, hh)))
+        const s = sides(C, 0, 100, 0, 100, hh, hh - 4)
+        g.querySelector('.sr')!.setAttribute('points', pts(s.right)); g.querySelector('.sf')!.setAttribute('points', pts(s.front))
+        g.querySelector('.plane')!.setAttribute('transform', planeMatrix(C, hh))
+        const [tx, ty] = proj(C, 100, 0, hh)
+        g.querySelector('.ltag')!.setAttribute('transform', `translate(${(tx + 18).toFixed(1)} ${(ty - 2).toFixed(1)})`)
+        g.querySelectorAll<SVGGElement>('.mini').forEach(m => {
+          const x = Number(m.dataset.x), y = Number(m.dataset.y)
+          const [bx, by] = proj(C, x, y, hh), [fx, fy] = proj(C, x, y, hh + 5)
+          m.querySelector('.mini-stem')!.setAttribute('d', `M${bx.toFixed(1)},${by.toFixed(1)}L${fx.toFixed(1)},${fy.toFixed(1)}`)
+          m.querySelector('.mini-face')!.setAttribute('transform', `translate(${fx.toFixed(1)} ${(fy - 9).toFixed(1)})`)
+        })
+        const [lx, ly] = proj(C, 100, 0, hh - 2)
+        g.querySelector('.lline')!.setAttribute('d', `M${lx.toFixed(1)},${ly.toFixed(1)}H${(tx + 14).toFixed(1)}`)
+      })
+      const posts = [[0, 100], [100, 100], [0, 0], [100, 0]] as const
+      root.querySelectorAll<SVGPathElement>('.post').forEach((p, i) => {
+        const [x, y] = posts[i]
+        const [a, b] = proj(C, x, y, -4), [c, d] = proj(C, x, y, gapH * 2 + 6)
+        p.setAttribute('d', `M${a.toFixed(1)},${b.toFixed(1)}L${c.toFixed(1)},${d.toFixed(1)}`)
+      })
+    }
+    raf = requestAnimationFrame(tick)
+    return () => { cancelAnimationFrame(raf); io.disconnect() }
+  }, [w])
+  const h = w * 0.92
+  const LAYERS = ['Axes', 'People', 'Style']
+  return (
+    <div className="iso-stack" ref={box} onPointerEnter={() => { spread.current.t = 1 }} onPointerLeave={() => { spread.current.t = 0.55; yaw.current.t = 0 }}
+      onPointerMove={e => { if (e.pointerType !== 'mouse') return; const r = box.current!.getBoundingClientRect(); yaw.current.t = (e.clientX - r.left) / r.width - 0.5 }}>
+      <svg ref={svg} width={w} height={h} viewBox={`0 0 ${w || 1} ${h || 1}`} aria-hidden="true">
+        <defs><pattern id="stk-dots" width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="2.5" cy="2.5" r=".32" className="dot" /></pattern><clipPath id="stk-face"><circle r="8" /></clipPath></defs>
+        {[0, 1, 2, 3].map(i => <path key={i} className="post" />)}
+        {LAYERS.map((name, i) => (
+          <g key={name} className={'layer l' + i}>
+            <polygon className="sr side" /><polygon className="sf side" />
+            <polygon className="top" />
+            <g className="plane">
+              {i === 0 && <>
+                <rect x="0" y="0" width="100" height="100" fill="url(#stk-dots)" />
+                <path className="axis" d="M4,50H96M50,4V96" />
+                <path className="axis arr" d="M92,47 96,50 92,53M47,8 50,4 53,8" />
+              </>}
+              {i === 1 && MINIS.map(([x, y], j) => <circle key={j} cx={x} cy={100 - y} r="3.2" className="mini-shadow" />)}
+              {i === 2 && <>
+                {STRIPES.map((c, j) => <rect key={c} x="0" y={78 + j * 4.4} width="100" height="4.4" fill={c} />)}
+                <text x="6" y="16" className="stk-title">How cooked is your job?</text>
+                <rect x="6" y="22" width="34" height="2.2" className="stk-line" />
+              </>}
+            </g>
+            {i === 1 && MINIS.map(([x, y, hot], j) => (
+              <g key={j} className={'mini' + (hot ? ' hot' : '')} data-x={x} data-y={y}>
+                <path className="mini-stem" />
+                <g className="mini-face"><circle r="9" className="mini-ring" /><g clipPath="url(#stk-face)"><circle cy="-2" r="3.4" className="mini-head" /><ellipse cy="9" rx="7" ry="5.6" className="mini-body" /></g></g>
+              </g>
+            ))}
+            <path className="lline" />
+            <g className="ltag"><rect x="0" y="-11" width="84" height="22" rx="3" /><text x="10" y="4">{String(i + 1).padStart(2, '0')}</text><text x="30" y="4" className="nm">{name}</text></g>
+          </g>
+        ))}
+      </svg>
+    </div>
+  )
+}

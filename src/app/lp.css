@@ -596,3 +596,55 @@ body:has(.lp) { background: #0A0A0A; }
   .lp .tpl-new .bl { display: none; }
   .lp .cat-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 }
+
+/* social card */
+.og { width: 1200px; height: 630px; overflow: hidden; background: #0A0A0A; display: flex; flex-direction: column; }
+.og-sheet { position: relative; flex: 1; margin: 22px 22px 0; background: #fff; display: grid; grid-template-columns: 470px 1fr; }
+.og-copy { padding: 34px 0 0 40px; position: relative; z-index: 2; }
+.og-logo { display: flex; align-items: center; gap: 9px; font-family: var(--serif); font-size: 24px; letter-spacing: -.02em; color: #0A0A0A; margin-bottom: 64px; }
+.og .ey { margin-bottom: 14px; }
+.og h1 { font-size: 70px; line-height: 1; }
+.og h1 em::after { transform: none; animation: none; }
+.og-sub { margin: 26px 0 0; font-family: var(--mono); font-size: 13px; letter-spacing: .02em; color: #66665F; }
+.og-board { position: absolute !important; right: -10px; top: 0; width: 740px; height: 480px; }
+.og-band { --band: 40px; height: 40px; }
+.og-band i { transform: none !important; }
+.og-foot { height: 56px; display: flex; align-items: center; gap: 16px; padding: 0 44px; color: rgba(255, 255, 255, .7); }
+.og-foot em { font-style: normal; margin-left: 10px; font-size: 14px; color: rgba(255, 255, 255, .55); }
+
+/* "No account": the chart folds itself into its own link */
+.why-pack { position: relative; margin-top: 18px; }
+.why-pack .mini2 { display: block; width: 46px; height: 46px; margin: 0 0 12px 2px; fill: none; stroke: var(--k); stroke-width: 1.4; transition: transform .8s var(--ease), opacity .6s; transform-origin: 50% 100%; }
+.why-pack .mini2 rect { fill: var(--w); }
+.why-pack .mini2 circle { fill: var(--g); }
+.why-pack .mini2 circle.r { fill: var(--red); stroke: var(--red); }
+.card:hover .why-pack .mini2 { transform: translate(140px, 40px) scale(.2); opacity: 0; }
+.why-pack .why-link { margin-top: 0; }
+.why-pack .why-link i { display: inline-block; max-width: 22ch; overflow: hidden; vertical-align: bottom; transition: max-width 1.2s var(--ease) .15s; }
+.card:hover .why-pack .why-link i { max-width: 60ch; }
+.iso .axtag-g:focus-visible { outline: none; }
+.iso .axtag-g:focus-visible .axtag-bg { fill: var(--red); }
+.iso .axtag-g:focus-visible .axtag-tx { fill: #fff; }
+
+/* measuring crosshair on the story chart */
+.measure { position: absolute; inset: 0; z-index: 3; pointer-events: none; opacity: 0; transition: opacity .25s; }
+.measure.on { opacity: 1; }
+.measure .mh, .measure .mv { position: absolute; background: var(--red); opacity: .7; }
+.measure .mh { left: 0; right: 0; top: var(--my); height: 1px; }
+.measure .mv { top: 0; bottom: 0; left: var(--mx); width: 1px; }
+.measure p { position: absolute; left: var(--mx); top: var(--my); margin: 10px 0 0 10px; display: flex; gap: 6px; align-items: center; height: 24px; padding: 0 8px; border-radius: 3px; background: var(--red); color: #fff; font-size: 11px; white-space: nowrap; }
+.measure p span { font-family: var(--mono); font-size: 10.5px; opacity: .85; }
+.measure p b { font-weight: 600; text-transform: uppercase; letter-spacing: .06em; font-size: 10px; }
+.post-chart:hover { cursor: crosshair; }
+.iso .key-big { font-family: var(--serif); font-size: 5.3px; font-weight: 500; letter-spacing: -.01em; fill: var(--iso-line); }
+.iso .key-tx { font-size: 2.3px; letter-spacing: .14em; }
+.sec-final .final-note { background: var(--sheet-k); position: relative; z-index: 2; }
+.final-board { height: clamp(360px, 42vw, 540px); }
+.final-board { margin-top: clamp(-60px, -3vw, -10px); }
+
+.plot-done { flex-wrap: wrap; height: auto; min-height: 38px; gap: 8px; }
+.plot-done .plot-q { display: inline-block; padding: 3px 8px; border-radius: 3px; background: var(--red); color: #fff; font-size: 10.5px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; animation: flap .4s var(--ease); }
+.plot-done span { color: var(--mut2); font-size: 12.5px; }
+.iso-arg { position: absolute; z-index: 8; transform: translate(-50%, 0); padding: 3px 8px; border-radius: 3px; background: #FFB72B; color: #0A0A0A; font-family: var(--mono); font-size: 11px; font-weight: 700; white-space: nowrap; pointer-events: none; animation: arg 1.1s var(--ease) forwards; }
+@keyframes arg { 0% { opacity: 0; translate: 0 6px; scale: .8; } 15% { opacity: 1; translate: 0 0; scale: 1; } 70% { opacity: 1; } 100% { opacity: 0; translate: 0 -26px; } }
+.sec-final h2 { animation: flap .5s var(--ease); }

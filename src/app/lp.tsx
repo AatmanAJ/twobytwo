@@ -292,3 +292,167 @@ const CAST: (Partial<Item> & { t: string })[] = [
   { id: 's7', kind: 'image', image: glyphUri('coin'), name: 'course sellers', x: 22, y: 70, t: '"course sellers"' },
   { id: 'me', kind: 'image', image: glyphUri('me'), name: 'me, honestly', x: 18, y: 20, t: '"me, honestly"' },
 ]
+const ME_TO = [78, 74] as const
+const LOOKS = [['paper', 'Paper', '#FFFFFF', '#0B0B0B'], ['sunset', 'Sunset', '#FAF8F5', '#EE5522'], ['ink', 'Ink', '#0A0A0A', '#F7882F'], ['blueprint', 'Blueprint', '#0F2A5F', '#7FD1FF'], ['midnight', 'Midnight', '#0A0A0A', '#5FD38D']] as const
+// the crowd is archetypes, not fake people: every name is a type of poster, with its badge
+const PRE: [string, Glyph][] = [['reply', 'reply'], ['thread', 'thread'], ['course', 'coin'], ['vibe', 'me'], ['build', 'box'], ['ratio', 'hash'], ['prompt', 'grid'], ['alpha', 'nft'], ['growth', 'bars'], ['doom', 'pen']]
+const SUF = ['guy', 'lord', 'bro', 'enjoyer', 'maxi', 'farmer', 'poster', 'merchant', 'goblin']
+const EXTRAS: Partial<Item>[] = (() => {
+  let s = 20261201
+  const rnd = () => { s |= 0; s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
+  const hubs = [[70, 72], [30, 68], [68, 30], [26, 26], [50, 50], [84, 44]]
+  return Array.from({ length: 88 }, (_, i) => {
+    const [pre, g] = PRE[i % PRE.length], suf = SUF[Math.floor(i / PRE.length) % SUF.length], [hx, hy] = hubs[Math.floor(rnd() * hubs.length)]
+    const sp = () => (rnd() + rnd() + rnd() - 1.5) * 36
+    return { id: 'p' + i, kind: 'image' as const, image: glyphUri(g, '#EDEBE4'), name: `${pre} ${suf}`, x: clamp(hx + sp(), 4, 96), y: clamp(hy + sp(), 4, 96) }
+  })
+})()
+
+type Frame = { step: number; shown: number; typed: string; mx: number; my: number; look: number; dense: boolean; n: number; sel: boolean }
+function frameAt(p: number): Frame {
+  const seg = (a: number, b: number) => clamp((p - a) / (b - a))
+  const add = seg(0.015, 0.185) * CAST.length
+  const i = Math.min(CAST.length - 1, Math.floor(add)), fr = add - i
+  const chars = [...CAST[i].t]
+  const d = easeIO(seg(0.225, 0.385))
+  return {
+    step: Math.min(4, Math.floor(p * 5)),
+    shown: add >= CAST.length ? CAST.length : i + (fr > 0.72 ? 1 : 0),
+    typed: add >= CAST.length || fr > 0.72 ? '' : chars.slice(0, Math.ceil(clamp(fr / 0.6) * chars.length)).join(''),
+    mx: Math.round((18 + (ME_TO[0] - 18) * d) * 2) / 2,
+    my: Math.round((20 + (ME_TO[1] - 20) * d + Math.sin(Math.PI * d) * 8) * 2) / 2,
+    look: p < 0.42 ? 0 : Math.min(4, Math.floor(seg(0.42, 0.6) * 5)),
+    dense: p >= 0.615,
+    n: Math.round(easeOut(seg(0.625, 0.78)) * EXTRAS.length),
+    sel: p > 0.215 && p < 0.39,
+  }
+}
+const short = (n: number) => (n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\.0$/, '') + 'K' : String(n))
+
+const STEPS = [
+  { k: 'Add', h: <>Type a handle. <Em>There they are.</Em></>, p: 'X, GitHub, Bluesky, YouTube and five more. A website gives you its logo. Paste fifty at once and they spread out by themselves.' },
+  { k: 'Place', h: <>Drag them where they <Em>belong.</Em></>, p: 'Including yourself. Nobody is checking.' },
+  { k: 'Style', h: <>Ten looks. <Em>One click.</Em></>, p: 'Paper, Sunset, Ink, Blueprint, Midnight and five more, in five sizes from square to story.' },
+  { k: 'Scale', h: <>Invite the whole <Em>timeline.</Em></>, p: 'The dense layout keeps a hundred people readable. Names sit beside avatars, and whoever can’t fit gets a numbered key.' },
+  { k: 'Post', h: <>Post it. Start the <Em>argument.</Em></>, p: 'A 2400px PNG, an SVG, or a link that carries the whole chart, so anyone can remix it and post their own take.' },
+]
+
+export function Story() {
+  const root = useRef<HTMLElement>(null)
+  const likes = useRef<HTMLSpanElement>(null), reposts = useRef<HTMLSpanElement>(null), replies = useRef<HTMLSpanElement>(null)
+  const [f, setF] = useState<Frame>(() => frameAt(0))
+  const key = useRef('')
+  useEffect(() => {
+    const el = root.current!
+    let raf = 0, cur = -1, on = false
+    const io = new IntersectionObserver(([e]) => { on = e.isIntersecting; if (on && !raf) raf = requestAnimationFrame(tick) }, { rootMargin: '20% 0px' })
+    const tick = () => {
+      raf = 0
+      if (!on) return
+      const r = el.getBoundingClientRect(), span = r.height - window.innerHeight
+      const target = clamp(-r.top / Math.max(1, span))
+      cur = cur < 0 || reducedMotion() ? target : cur + (target - cur) * 0.16
+      if (Math.abs(target - cur) < 0.0004) cur = target
+      const en = reducedMotion() ? 1 : easeOut(clamp(1 - r.top / (window.innerHeight * 0.95)))
+      el.style.setProperty('--en', en.toFixed(4))
+      const e = easeIO(clamp((cur - 0.815) / 0.12))
+      el.style.setProperty('--p', cur.toFixed(4)); el.style.setProperty('--e', e.toFixed(4))
+      el.toggleAttribute('data-flat', en > 0.999 && e < 0.001)
+      const fr = frameAt(cur), k = JSON.stringify(fr)
+      if (k !== key.current) { key.current = k; setF(fr) }
+      const c = easeOut(clamp((cur - 0.86) / 0.13))
+      if (likes.current) likes.current.textContent = short(Math.round(c * 24100))
+      if (reposts.current) reposts.current.textContent = short(Math.round(c * 1930))
+      if (replies.current) replies.current.textContent = short(Math.round(c * 214))
+      raf = requestAnimationFrame(tick)
+    }
+    io.observe(el)
+    return () => { io.disconnect(); cancelAnimationFrame(raf) }
+  }, [])
+
+  const chart: Chart = useMemo(() => {
+    const cast = CAST.slice(0, f.shown).map(({ t: _t, ...it }) => (it.id === 'me' ? { ...it, x: f.mx, y: f.my } : it))
+    return normalizeChart({
+      title: 'What kind of poster are you?',
+      subtitle: f.dense ? '' : 'Place your timeline. Be honest.',
+      axes: { x: { min: 'Just yaps', max: 'Actually ships' }, y: { min: 'Idiot / engagement bait', max: 'Teaches real stuff' } },
+      cells: f.dense ? undefined : ['Thread Professor', 'Ships & Teaches', 'Shitposter', 'Silent Shipper'],
+      items: f.dense ? [...cast, ...EXTRAS.slice(0, f.n)] : cast,
+      style: f.dense
+        ? { theme: 'midnight', aspect: '1:1', font: 'sans', density: 'dense', axisStyle: 'text', guides: true, arrows: false, quadrantTint: false, avatarSize: 46, watermark: false }
+        : { theme: LOOKS[f.look][0], aspect: '1:1', font: 'serif', avatarSize: 108, watermark: false },
+    })
+  }, [f.shown, f.mx, f.my, f.look, f.dense, f.n])
+  const cursor = useMemo(() => {
+    const L = layout(chart), A = itemArea(chart, L)
+    return { left: `${((A.x + (f.mx / 100) * A.w) / L.W) * 100}%`, top: `${((A.y + (1 - f.my / 100) * A.h) / L.H) * 100}%` }
+  }, [f.mx, f.my, f.dense]) // eslint-disable-line react-hooks/exhaustive-deps
+  // a measuring crosshair: hover the chart and it reads out where you are
+  const meas = useRef<HTMLDivElement>(null)
+  const measure = (e: RPointerEvent<HTMLDivElement>) => {
+    const el = meas.current
+    if (!el || e.pointerType !== 'mouse') return
+    const L = layout(chart), A = itemArea(chart, L), r = e.currentTarget.getBoundingClientRect()
+    const px = ((e.clientX - r.left) / r.width) * L.W, py = ((e.clientY - r.top) / r.height) * L.H
+    const x = (px - A.x) / A.w, y = 1 - (py - A.y) / A.h
+    if (x < 0 || x > 1 || y < 0 || y > 1) { el.classList.remove('on'); return }
+    el.classList.add('on')
+    el.style.setProperty('--mx', `${((A.x + x * A.w) / L.W) * 100}%`)
+    el.style.setProperty('--my', `${((A.y + (1 - y) * A.h) / L.H) * 100}%`)
+    const t = el.querySelector('b')!, q = QUADS[quadOf(x * 100, y * 100)]
+    el.querySelector('span')!.textContent = `x .${String(Math.round(x * 99)).padStart(2, '0')} · y .${String(Math.round(y * 99)).padStart(2, '0')} →`
+    if (t.textContent !== q) t.textContent = q
+  }
+  const jump = (i: number) => {
+    const el = root.current!
+    window.scrollTo({ top: el.offsetTop + ((i + 0.5) / 5) * (el.offsetHeight - window.innerHeight), behavior: 'smooth' })
+  }
+
+  return (
+    <section className="lp-story" ref={root} id="how" data-step={f.step}>
+      <div className="story-pin">
+        <div className="story-copy">
+          <div className="story-rail" role="tablist" aria-label="How it works">
+            {STEPS.map((s, i) => <button key={s.k} role="tab" aria-selected={f.step === i} className={f.step === i ? 'on' : f.step > i ? 'past' : ''} onClick={() => jump(i)}><i />{String(i + 1).padStart(2, '0')}<span>{s.k}</span></button>)}
+          </div>
+          <div className="story-steps">
+            {STEPS.map((s, i) => (
+              <div key={s.k} className={'story-step' + (f.step === i ? ' on' : f.step > i ? ' past' : '')} aria-hidden={f.step !== i}>
+                <h2>{s.h}</h2>
+                <p>{s.p}</p>
+                {i === 0 && <div className="w-add">
+                  <div className="w-input"><Icon name="plus" size={14} /><span>{f.typed || <em>@handle, site.com or “any name”</em>}{f.typed && <i className="caret" />}</span><kbd className="kbd">↵</kbd></div>
+                  <div className="w-marks">{BRANDS.map(b => <span key={b.id} title={b.name} style={{ ['--brand' as string]: /000000|181717/.test(b.color) ? 'var(--ink)' : b.color } as CSSProperties}><BrandMark id={b.id} size={16} /></span>)}<span title="Any website" style={{ ['--brand' as string]: 'var(--blue)' } as CSSProperties}><Icon name="globe" size={16} /></span></div>
+                </div>}
+                {i === 1 && <div className="w-read"><span className="mono">x <b>{Math.round(f.mx)}</b></span><span className="mono">y <b>{Math.round(f.my)}</b></span><span className="w-quad" key={quadOf(f.mx, f.my)}>{QUADS[quadOf(f.mx, f.my)]}</span></div>}
+                {i === 2 && <div className="w-looks">{LOOKS.map(([id, name, bg, dot], n) => <span key={id} className={f.look === n && !f.dense ? 'on' : ''}><i style={{ background: bg }}><u style={{ background: dot }} /></i><b>{name}</b></span>)}<span className="more">+5</span></div>}
+                {i === 3 && <div className="w-count"><b className="mono">{f.shown + f.n}</b><span>people on one chart</span><i style={{ ['--v' as string]: `${((f.shown + f.n) / 97) * 100}%` } as CSSProperties} /></div>}
+                {i === 4 && <div className="w-post"><Magnet><Link to="/new?template=x-poster-types" className="kb kb-ink">Make a chart<Icon name="arrow" size={12} className="nudge" /></Link></Magnet><StarButton /></div>}
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="story-stage">
+          <div className="post">
+            <div className="post-head" aria-hidden="true">
+              <Face item={{ kind: 'image', image: glyphUri('me'), name: 'me' } as Item} size={36} />
+              <span><b>me, honestly</b><em>@you · now</em></span>
+            </div>
+            <p className="post-text" aria-hidden="true">settled it.</p>
+            <div className={'post-chart' + (f.dense ? ' dense' : '')} onPointerMove={measure} onPointerLeave={() => meas.current?.classList.remove('on')}>
+              <div className="measure" ref={meas} aria-hidden="true"><i className="mh" /><i className="mv" /><p><span /><b /></p></div>
+              <ChartView chart={chart} selected={f.sel ? ['me'] : undefined} idPrefix="story-" role="img" aria-label="A chart that builds itself as you scroll" />
+              {f.sel && <span className="story-cursor" style={cursor}><svg width="20" height="20" viewBox="0 0 24 24"><path d="M5 3l14.5 7.6-6.3 1.9-2.3 6.3z" fill="#0A0A0A" stroke="#fff" strokeWidth="1.6" strokeLinejoin="round" /></svg></span>}
+            </div>
+            <div className="post-foot" aria-hidden="true">
+              <span><Icon name="chat" size={14} /><b ref={replies}>0</b></span>
+              <span><Icon name="repeat" size={14} /><b ref={reposts}>0</b></span>
+              <span className="heart"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.200 2.800 4.500 6.400 4.500c2 0 3.600 1 4.600 2.600h2c1-1.600 2.600-2.600 4.600-2.600 3.600 0 5.500 3.700 4 7.200C19.500 16.400 12 21 12 21z" /></svg><b ref={likes}>0</b></span>
+              <span className="mono">chart.png</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+}

@@ -107,3 +107,100 @@ export const tools = [
     inputSchema: { type: 'object', properties: {} },
   },
 ] as const
+
+const text = (t: string): ToolContent => ({ type: 'text', text: t })
+/** normalise + enforce the same limits as the REST API */
+function normalizeChart(input: unknown): Chart {
+  const c = normalizeChartRaw(input)
+  if (c.items.length > LIMITS.items) throw new Error(`too many items (max ${LIMITS.items})`)
+  return c
+}
+export const clampScale = (v: unknown) => Math.min(3, Math.max(0.5, Number(v) || 1))
+const toItems = (v: unknown, start: number) => typeof v === 'string' ? parseItems(v, start) : Array.isArray(v) ? v.map((x, i) => normalizeItem(x, start + i)) : []
+
+export function shareUrl(base: string, chart: Chart) {
+  return `${base.replace(/\/$/, '')}/c#c=${encodeChart(chart)}`
+}
+
+
+/** create_chart / make_template: a chart from a template, a chart, or axes */
+function buildChart(args: Record<string, unknown>): Chart {
+  const base: ChartInput = args.chart ? normalizeChart(args.chart) : args.template ? JSON.parse(JSON.stringify(getTemplate(String(args.template))?.chart ?? (() => { throw new Error(`unknown template "${args.template}". Call list_templates.`) })())) : { title: 'Untitled chart', axes: { x: { min: 'Low', max: 'High' }, y: { min: 'Low', max: 'High' } } }
+  const xa = args.x_axis as string[] | undefined, ya = args.y_axis as string[] | undefined
+  const g = typeof args.grid === 'string' ? args.grid.match(/^(\d)x(\d)$/) : null
+  let chart = normalizeChart({
+    ...base,
+    title: (args.title as string) ?? base.title,
+    subtitle: (args.subtitle as string) ?? base.subtitle,
+    credit: (args.credit as string) ?? base.credit,
+    axes: { x: xa ? { min: xa[0], max: xa[1] } : base.axes?.x, y: ya ? { min: ya[0], max: ya[1] } : base.axes?.y },
+    grid: g ? { cols: +g[1], rows: +g[2] } : base.grid,
+    cells: (args.cells as string[]) ?? base.cells,
+    style: { ...base.style, ...(args.theme ? { theme: args.theme as string } : {}), ...(args.aspect ? { aspect: args.aspect as never } : {}) },
+    items: [...(base.items ?? [])],
+  })
+  chart.items.push(...toItems(args.items, chart.items.length))
+  if (args.tidy) chart.items = declutter(chart.items)
+  return normalizeChart(chart)
+}
+
+async function chartOut(rt: AgentRuntime, chart: Chart): Promise<ToolResult> {
+  const link = rt.shorten ? await rt.shorten(chart).catch(() => shareUrl(rt.baseUrl, chart)) : shareUrl(rt.baseUrl, chart)
+  return { content: [text(`${describeChart(chart)}\n\nOpen / edit: ${link}`), text(JSON.stringify(chart))] }
+}
+
+export async function callTool(rt: AgentRuntime, name: string, args: Record<string, unknown> = {}): Promise<ToolResult> {
+  try {
+    switch (name) {
+      case 'list_templates': {
+        const list = templates.filter(t => !args.category || t.category === args.category)
+        return { content: [text(list.map(t => `${t.id} [${t.category}] "${t.name}": x ${t.chart.axes.x.min} → ${t.chart.axes.x.max}; y ${t.chart.axes.y.min} → ${t.chart.axes.y.max}${t.chart.cells ? `; cells: ${t.chart.cells.join(' / ')}` : ''}`).join('\n'))] }
+      }
+      case 'create_chart': return chartOut(rt, buildChart(args))
+      case 'make_template': {
+        const chart = buildChart({ ...args, title: args.title ?? (args.template || args.chart ? undefined : args.name) })
+        const t: SharedTemplate = { name: String(args.name ?? ''), blurb: String(args.blurb ?? ''), author: args.author ? String(args.author) : undefined, chart: templateFromChart(chart, { keepItems: true }) }
+        const code = encodeTemplate(t)
+        const b = rt.baseUrl.replace(/\/$/, '')
+        return { content: [text(`Template "${t.name}": ${describeChart(t.chart)}\n\nTemplate page (preview, save, remix): ${b}/t#t=${code}\nStart a chart from it: ${b}/new?tpl=${code}\nRender it: ${b}/api/render.png?tpl=${code}`)] }
+      }
+      case 'add_items': {
+        const chart = normalizeChart(args.chart)
+        chart.items.push(...toItems(args.items, chart.items.length))
+        if (args.tidy) chart.items = declutter(chart.items)
+        return chartOut(rt, normalizeChart(chart))
+      }
+      case 'move_item': {
+        const chart = normalizeChart(args.chart)
+        const m = String(args.match).replace(/^@/, '').toLowerCase()
+        const idx = chart.items.findIndex(i => i.id === args.match || i.handle?.toLowerCase() === m || i.name.toLowerCase() === m)
+        if (idx < 0) throw new Error(`no item matches "${args.match}"`)
+        if (args.remove) chart.items.splice(idx, 1)
+        else chart.items[idx] = normalizeItem({ ...chart.items[idx], ...(args.x != null ? { x: args.x as number } : {}), ...(args.y != null ? { y: args.y as number } : {}), ...(args.name ? { name: args.name as string } : {}) })
+        return chartOut(rt, chart)
+      }
+      case 'render_chart': {
+        const chart = normalizeChart(args.chart)
+        if (args.format === 'svg') {
+          const svg = await rt.renderSvg(chart, args)
+          if (args.save_to && rt.save) await rt.save(String(args.save_to), svg)
+          return { content: [text(svg)] }
+        }
+        const png = await rt.renderPng(chart, args)
+        if (args.save_to && rt.save) await rt.save(String(args.save_to), png)
+        let s = ''
+        for (let i = 0; i < png.length; i += 0x8000) s += String.fromCharCode(...png.subarray(i, i + 0x8000))
+        return { content: [{ type: 'image', data: btoa(s), mimeType: 'image/png' }, text(`Rendered "${chart.title}" (${png.length} bytes)${args.save_to ? ` → ${args.save_to}` : ''}. Edit: ${shareUrl(rt.baseUrl, chart)}`)] }
+      }
+      case 'describe_chart': return { content: [text(describeChart(normalizeChart(args.chart)))] }
+      case 'share_chart': {
+        const chart = normalizeChart(args.chart)
+        return { content: [text(rt.shorten ? await rt.shorten(chart) : shareUrl(rt.baseUrl, chart))] }
+      }
+      case 'get_schema': return { content: [text(JSON.stringify(chartJsonSchema))] }
+      default: return { content: [text(`unknown tool ${name}`)], isError: true }
+    }
+  } catch (e) {
+    return { content: [text(`Error: ${(e as Error).message}`)], isError: true }
+  }
+}

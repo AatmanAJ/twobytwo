@@ -155,3 +155,10 @@ test('charts autosave to a local library', async ({ page }) => {
   await expect(page.getByTestId('canvas')).toContainText('My saved chart')
   await expect(items(page)).toHaveCount(1)
 })
+
+test('drop an image file onto the canvas adds it', async ({ page }) => {
+  await openEditor(page, 'blank')
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFklEQVQIW2P8z8DwnwEIGBkZGRgYAAAhBAP/0a6XZQAAAABJRU5ErkJggg=='
+  await page.getByTestId('file-input').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
+  await expect(items(page)).toHaveCount(1)
+})

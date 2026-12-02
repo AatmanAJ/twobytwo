@@ -200,3 +200,12 @@ test('mobile: editor fits without horizontal scroll', async ({ page }) => {
   await page.goto('/')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(392)
 })
+
+test('dark mode toggle', async ({ page }) => {
+  await page.goto('/')
+  await page.getByTestId('color-mode').click()
+  const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
+  await page.getByTestId('color-mode').click()
+  const bg2 = await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
+  expect(bg).not.toBe(bg2)
+})

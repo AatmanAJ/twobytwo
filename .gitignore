@@ -1,0 +1,9 @@
+node_modules
+dist
+dist-cli
+.wrangler
+test-results
+playwright-report
+.hill-climb/*/data
+*.log
+.DS_Store

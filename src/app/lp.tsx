@@ -81,3 +81,67 @@ const SEED: Token[] = [
   { id: 'silent', kind: 'ghost', glyph: 'box', label: 'silent shipper', x: 80, y: 20, delay: 1300 },
   { id: 'side', kind: 'ghost', glyph: 'hash', label: 'side project #47', x: 58, y: 12, delay: 1380 },
 ]
+type Preset = { name: string; tpl: string; quads: [string, string, string, string]; axes: [string, string, string, string] }
+const PRESETS: Preset[] = [
+  { name: 'What kind of poster are you?', tpl: 'x-poster-types', quads: ['Thread professor', 'Ships & teaches', 'Shitposter', 'Silent shipper'], axes: ['Just yaps', 'Actually ships', 'Idiot / engagement bait', 'Teaches real stuff'] },
+  { name: 'Aura chart', tpl: 'x-aura', quads: ['Mysterious', 'Main character', 'Cringe', 'NPC'], axes: ['Tries too hard', 'Effortless', 'Negative aura', 'Infinite aura'] },
+  { name: 'Which AI creator to follow', tpl: 'ai-creators', quads: ['Explainer', 'Ships & teaches', 'Hype merchant', 'Quiet builder'], axes: ['Just talks', 'Actually ships', 'Hype and engagement bait', 'Teaches you real stuff'] },
+  { name: 'Should you follow them?', tpl: 'x-follow-worthy', quads: ['Fun follow', 'Must follow', 'Mute', 'Bookmark only'], axes: ['Low signal', 'High signal', 'Boring', 'Entertaining'] },
+]
+export const HERO_QUADS = PRESETS[0].quads
+const itemsParam = (ts: Token[]) => encodeURIComponent(ts.map(t => (t.kind === 'ghost' ? `"${t.label}"` : '@' + t.handle) + `:${Math.round(t.x)},${Math.round(t.y)}`).join('; '))
+
+export function Hero() {
+  const [tokens, setTokens] = useState<Token[]>(SEED)
+  const [you, setYou] = useState<string | null>(null)
+  const [pi, setPi] = useState(0)
+  const P = PRESETS[pi]
+  const link = useMemo(() => `/new?template=${P.tpl}&items=` + itemsParam(tokens), [tokens, P.tpl])
+  const yt = tokens.find(t => t.id === 'you')
+  const youQuad = yt ? P.quads[(yt.y >= 50 ? 0 : 2) + (yt.x >= 50 ? 1 : 0)] : undefined
+  const touched = useRef(false)
+  const moved = useCallback((id: string, x: number, y: number) => { touched.current = true; setTokens(ts => ts.map(t => (t.id === id ? { ...t, x, y } : t))) }, [])
+  const add = (h: string) => {
+    setYou(h)
+    setTokens(ts => [...ts.filter(t => t.id !== 'you'), { id: 'you', kind: 'x', handle: h, label: '@' + h, x: 56, y: 40, real: true }])
+  }
+  return (
+    <header className="hero">
+      <div className="hero-top">
+        <div className="lsheet lsheet-w">
+          <div className="hero-copy">
+            <p className="ey rise" style={{ ['--d' as string]: '.05s' } as CSSProperties}>The 2×2 chart maker</p>
+            <h1 className="display">
+              <span className="ln"><span style={{ ['--d' as string]: '.12s' } as CSSProperties}>Put everyone</span></span>
+              <span className="ln"><span style={{ ['--d' as string]: '.22s' } as CSSProperties}>in their <em>place.</em></span></span>
+            </h1>
+            <p className="lede rise" style={{ ['--d' as string]: '.36s' } as CSSProperties}>The free, open-source way to make the 2×2 charts your timeline argues about. Type a handle, drag them where they belong, post it.</p>
+            <div className="hero-btns rise" style={{ ['--d' as string]: '.46s' } as CSSProperties}>
+              <Magnet><Link to={link} className="kb kb-ink" data-testid="hero-cta">{you ? 'Open this board in the editor' : 'Make a chart'}<Icon name="arrow" size={12} className="nudge" /></Link></Magnet>
+              <a href="#templates" className="kb kb-text">See templates</a>
+            </div>
+            <div className="hero-plot rise" style={{ ['--d' as string]: '.56s' } as CSSProperties}>
+              <PlotYourself onAdd={add} done={you} quad={youQuad} />
+            </div>
+          </div>
+          <IsoBoard className="hero-board plane" tokens={tokens} quads={P.quads} axes={P.axes} onMove={moved} onAxis={() => setPi(i => (i + 1) % PRESETS.length)} testid="hero-board" cy={0.5} fit={1.08} />
+          <p className="hero-fig rise" style={{ ['--d' as string]: '.9s' } as CSSProperties}><span>Fig. {pi + 1}</span><em key={P.name}>{P.name}</em><i className="lg-only"> · drag anyone, click an axis to switch charts</i></p>
+        </div>
+      </div>
+      <Stripes className="hero-band" notches={['var(--in)', 'calc(100% - var(--in))']} />
+      <div className="hero-bot">
+        <div className="lsheet lsheet-k">
+          <div className="works">
+            <span className="works-k">Plots anyone on</span>
+            <div className="works-row">
+              {BRANDS.map(b => <span key={b.id} className="work" title={b.name} style={{ ['--brand' as string]: /000000|181717/.test(b.color) ? '#fff' : b.color } as CSSProperties}><BrandMark id={b.id} size={15} /><em>{b.name}</em></span>)}
+              <span className="work"><Icon name="globe" size={15} /><em>Any website</em></span>
+            </div>
+          </div>
+          <a href="#format" className="scroll-btn" aria-label="Scroll down"><Icon name="arrow" size={13} /></a>
+        </div>
+      </div>
+      <div className="hero-dust"><Dust /></div>
+    </header>
+  )
+}

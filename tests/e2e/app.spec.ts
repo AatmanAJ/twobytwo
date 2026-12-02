@@ -112,3 +112,18 @@ test('theme switch restyles the chart', async ({ page }) => {
   await expect(svg).toHaveAttribute('data-theme', 'ink')
   expect(t0).not.toBe('ink')
 })
+
+test('export a PNG download', async ({ page }) => {
+  await openEditor(page)
+  await addInput(page).fill('🔥 Fire')
+  await addInput(page).press('Enter')
+  const dl = page.waitForEvent('download')
+  await page.getByTestId('export-png').click()
+  const d = await dl
+  expect(d.suggestedFilename()).toMatch(/\.png$/)
+  const p = await d.path()
+  const fs = await import('node:fs')
+  const b = fs.readFileSync(p!)
+  expect([...b.subarray(0, 4)]).toEqual([137, 80, 78, 71])
+  expect(b.length).toBeGreaterThan(20_000)
+})

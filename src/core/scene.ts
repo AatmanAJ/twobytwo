@@ -417,3 +417,263 @@ function denseLabels(chart: Chart, L: Layout, theme: Theme, spots: Map<string, {
 }
 
 /** Placeholder under a photo (and when there is none): a quiet tinted disc with initials, not a loud colour blob. */
+function fallback(item: Item, size: number, theme: Theme, shape: (inset: number, a: Record<string, string | number>) => SceneNode): SceneNode[] {
+  const hue = hash(item.handle || item.domain || item.name) % 360
+  const bg = item.color || (theme.dark ? `hsl(${hue} 16% 19%)` : `hsl(${hue} 38% 91%)`)
+  const fg = item.color ? '#FFFFFF' : theme.dark ? `hsl(${hue} 32% 74%)` : `hsl(${hue} 34% 34%)`
+  return [
+    shape(0, { fill: bg }),
+    { t: 'text', a: { x: 0, y: r1(size * 0.125), 'text-anchor': 'middle', 'font-family': FONT.sans, 'font-weight': 600, 'font-size': r1(size * 0.34), 'letter-spacing': r1(size * 0.01), fill: fg }, c: [initials(item.name)] },
+  ]
+}
+
+function pill(x: number, y: number, label: string, size: number, theme: Theme, anchor: 'start' | 'middle' | 'end', key: string, rotate: 0 | 90 | -90 = 0, text?: { color: string }): { node: SceneNode; rect: Rect } {
+  const w = text ? textWidth(label, size, 0.55) : pillW(label, size)
+  const h = size * (text ? 1.5 : 2.1)
+  const left = anchor === 'start' ? 0 : anchor === 'end' ? -w : -w / 2
+  const node: SceneNode = text ? {
+    t: 'g', k: key, a: { 'data-axis': key, transform: `translate(${r1(x)} ${r1(y)})${rotate ? ` rotate(${rotate})` : ''}` },
+    c: [{ t: 'text', a: { x: r1(left + w / 2), y: r1(size * 0.36), 'text-anchor': 'middle', 'font-family': FONT.sans, 'font-weight': 600, 'font-size': r1(size), fill: text.color }, c: [label] }],
+  } : {
+    t: 'g', k: key, a: { 'data-axis': key, transform: `translate(${r1(x)} ${r1(y)})${rotate ? ` rotate(${rotate})` : ''}` },
+    c: [
+      { t: 'rect', a: { x: r1(left), y: r1(-h / 2), width: r1(w), height: r1(h), rx: r1(h * 0.18), fill: theme.labelBg } },
+      { t: 'text', a: { x: r1(left + w / 2), y: r1(size * 0.36), 'text-anchor': 'middle', 'font-family': FONT.mono, 'font-weight': 600, 'font-size': r1(size), 'letter-spacing': r1(size * 0.02), fill: theme.labelText }, c: [label] },
+    ],
+  }
+  const rect = rotate === -90 ? { x: x - h / 2, y: y - (left + w), w: h, h: w } : rotate === 90 ? { x: x - h / 2, y: y + left, w: h, h: w } : { x: x + left, y: y - h / 2, w, h }
+  return { node, rect }
+}
+
+export function buildScene(chart: Chart, opts: SceneOptions = {}): SceneNode {
+  const P = (opts.idPrefix ?? '') + 'tbt-'
+  const theme = themes[chart.style.theme] ?? themes.paper
+  const L = layout(chart)
+  const { W, H, s, plot, pad } = L
+  const titleFont = chart.style.font === 'serif' ? FONT.serif : chart.style.font === 'mono' ? FONT.mono : FONT.sans
+  const titleWeight = chart.style.font === 'serif' ? 400 : 700
+  const defs: SceneNode[] = []
+  const body: SceneNode[] = []
+  const obstacles: Rect[] = []
+
+  if (opts.fontCss) defs.push({ t: 'style', c: [opts.fontCss] })
+  // background patterns
+  const pat = theme.pattern ?? 'none'
+  if (pat !== 'none') {
+    const g = 24 * s
+    defs.push({
+      t: 'pattern', a: { id: P + 'pat', width: r1(g), height: r1(g), patternUnits: 'userSpaceOnUse' },
+      c: [pat === 'dots'
+        ? { t: 'circle', a: { cx: r1(g / 2), cy: r1(g / 2), r: r1(1.1 * s), fill: theme.grid } }
+        : pat === 'lines'
+          ? { t: 'path', a: { d: `M0 ${r1(g)} H${r1(g)}`, stroke: theme.grid, 'stroke-width': r1(1.2 * s) } }
+          : { t: 'path', a: { d: `M${r1(g)} 0 V${r1(g)} M0 ${r1(g)} H${r1(g)}`, stroke: theme.grid, 'stroke-width': r1(1 * s), fill: 'none' } }],
+    })
+  }
+
+  body.push({ t: 'rect', k: 'bg', a: { x: 0, y: 0, width: W, height: H, fill: theme.bg } })
+
+  // header
+  let y = pad
+  const head: SceneNode[] = []
+  L.titleLines.forEach((line, i) => {
+    head.push({ t: 'text', k: 'title' + i, a: { x: r1(pad), y: r1(y + L.titleSize * 0.82 + i * L.titleSize * 1.02), 'font-family': titleFont, 'font-weight': titleWeight, 'font-size': r1(L.titleSize), 'letter-spacing': r1(L.titleSize * -0.018), fill: theme.text }, c: [line] })
+  })
+  y += L.titleLines.length * L.titleSize * 1.02 + 8 * s
+  L.subtitleLines.forEach((line, i) => {
+    head.push({ t: 'text', k: 'sub' + i, a: { x: r1(pad), y: r1(y + L.subtitleSize + i * L.subtitleSize * 1.35), 'font-family': FONT.sans, 'font-size': r1(L.subtitleSize), fill: theme.muted }, c: [line] })
+  })
+  if (head.length) body.push({ t: 'g', k: 'header', a: { 'data-part': 'header' }, c: head })
+
+  // plot frame
+  const { cols, rows } = chart.grid
+  const cw = plot.w / cols, ch = plot.h / rows
+  const plotNodes: SceneNode[] = []
+  const radius = 14 * s
+  plotNodes.push({ t: 'clipPath', a: { id: P + 'plot' }, c: [{ t: 'rect', a: { x: r1(plot.x), y: r1(plot.y), width: r1(plot.w), height: r1(plot.h), rx: r1(radius) } }] })
+  const tintOn = chart.style.quadrantTint && cols === 2 && rows === 2
+  const cellsG: SceneNode[] = []
+  const A0 = itemArea(chart, L)
+  const predicted: Rect[] = chart.items.map(it => {
+    const sz = chart.style.avatarSize * (it.size ?? 1) * s
+    const x = A0.x + (it.x / 100) * A0.w, y = A0.y + (1 - it.y / 100) * A0.h
+    return { x: x - sz / 2 - 4 * s, y: y - sz / 2 - 4 * s, w: sz + 8 * s, h: sz + 8 * s + (chart.style.showNames ? 30 * s : 0) }
+  })
+  const cellLabels: SceneNode[] = []
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const i = r * cols + c
+    const tint = tintOn ? theme.tints[i] : theme.tints[0] === theme.bg ? theme.bg : (r + c) % 2 ? theme.tints[1] : theme.tints[0]
+    const cell: SceneNode[] = [{ t: 'rect', a: { x: r1(plot.x + c * cw), y: r1(plot.y + r * ch), width: r1(cw), height: r1(ch), fill: tint } }]
+    const label = chart.cells?.[i]
+    if (label) {
+      const fs = Math.max(12, 18 * s)
+      const is2x2 = cols === 2 && rows === 2
+      const up0 = label.toUpperCase()
+      const tw0 = textWidth(up0, fs, 0.62) + up0.length * fs * 0.08
+      // corners of the cell, outer corner first for quadrants; pick the first that no avatar covers
+      const corners: [boolean, boolean][] = is2x2 ? [[c === 1, r === 1], [c === 0, r === 1], [c === 1, r === 0]] : [[false, false], [true, false], [false, true], [true, true]]
+      const rectFor = ([rt, bt]: [boolean, boolean]): Rect => {
+        const lx = rt ? plot.x + (c + 1) * cw - 18 * s : plot.x + c * cw + 18 * s
+        const ly = bt ? plot.y + (r + 1) * ch - 18 * s : plot.y + r * ch + 18 * s + fs
+        return { x: (rt ? lx - tw0 : lx) - 6 * s, y: ly - fs - 4 * s, w: tw0 + 12 * s, h: fs * 1.3 + 8 * s }
+      }
+      const pick = corners[0] // fixed corner: consistent beats clever; the chip keeps it readable over avatars
+      void rectFor; void predicted
+      const right = pick[0]
+      const bottom = pick[1]
+      const lx = right ? plot.x + (c + 1) * cw - 18 * s : plot.x + c * cw + 18 * s
+      const ly = bottom ? plot.y + (r + 1) * ch - 18 * s : plot.y + r * ch + 18 * s + fs
+      const up = label.toUpperCase()
+      const tw = textWidth(up, fs, 0.62) + up.length * fs * 0.08
+      const rx = right ? lx - tw : lx
+      obstacles.push({ x: rx - 6 * s, y: ly - fs - 4 * s, w: tw + 12 * s, h: fs * 1.3 + 8 * s })
+      cellLabels.push({ t: 'g', k: 'cl' + i, c: [
+        { t: 'rect', a: { x: r1(rx - 6 * s), y: r1(ly - fs * 1.05), width: r1(tw + 12 * s), height: r1(fs * 1.5), rx: r1(4 * s), fill: tint, opacity: 0.88 } },
+        { t: 'text', a: { x: r1(lx), y: r1(ly), 'text-anchor': right ? 'end' : 'start', 'font-family': FONT.mono, 'font-weight': 600, 'font-size': r1(fs), 'letter-spacing': r1(fs * 0.08), fill: theme.text, opacity: 0.62 }, c: [up] },
+      ] })
+    }
+    cellsG.push({ t: 'g', k: 'cell' + i, a: label != null && chart.cells ? { 'data-cell': i } : {}, c: cell })
+  }
+  if (theme.plotGradient) {
+    defs.push({ t: 'linearGradient', a: { id: P + 'pg', x1: 0, y1: 0, x2: 0, y2: 1 }, c: [{ t: 'stop', a: { offset: 0, 'stop-color': theme.plotGradient[0] } }, { t: 'stop', a: { offset: 1, 'stop-color': theme.plotGradient[1] } }] })
+    cellsG.push({ t: 'rect', k: 'pg', a: { x: r1(plot.x), y: r1(plot.y), width: r1(plot.w), height: r1(plot.h), fill: 'url(#' + P + 'pg)', opacity: tintOn && new Set(theme.tints).size > 1 ? 0.6 : 1 } })
+  }
+  plotNodes.push({ t: 'g', k: 'cells', a: { 'clip-path': 'url(#' + P + 'plot)' }, c: [...cellsG, ...(pat !== 'none' ? [{ t: 'rect', a: { x: r1(plot.x), y: r1(plot.y), width: r1(plot.w), height: r1(plot.h), fill: 'url(#' + P + 'pat)' } }] : [])] })
+  // grid lines between cells (for non 2x2)
+  const lines: SceneNode[] = []
+  const guides = chart.style.guides
+  if (guides && cols === 2 && rows === 2) {
+    for (const f of [0.25, 0.75]) {
+      lines.push({ t: 'path', a: { d: `M${r1(plot.x + plot.w * f)} ${r1(plot.y)} V${r1(plot.y + plot.h)}`, stroke: theme.grid, 'stroke-width': r1(1.2 * s) } })
+      lines.push({ t: 'path', a: { d: `M${r1(plot.x)} ${r1(plot.y + plot.h * f)} H${r1(plot.x + plot.w)}`, stroke: theme.grid, 'stroke-width': r1(1.2 * s) } })
+    }
+  }
+  if (!(cols === 2 && rows === 2)) {
+    for (let c = 1; c < cols; c++) lines.push({ t: 'path', a: { d: `M${r1(plot.x + c * cw)} ${r1(plot.y)} V${r1(plot.y + plot.h)}`, stroke: theme.axis, 'stroke-width': r1(1.5 * s), opacity: 0.35 } })
+    for (let r = 1; r < rows; r++) lines.push({ t: 'path', a: { d: `M${r1(plot.x)} ${r1(plot.y + r * ch)} H${r1(plot.x + plot.w)}`, stroke: theme.axis, 'stroke-width': r1(1.5 * s), opacity: 0.35 } })
+  }
+  plotNodes.push({ t: 'rect', k: 'frame', a: { x: r1(plot.x), y: r1(plot.y), width: r1(plot.w), height: r1(plot.h), rx: r1(radius), fill: 'none', stroke: guides ? theme.grid : theme.axis, 'stroke-width': r1(1.5 * s), opacity: guides ? 1 : 0.22, 'stroke-dasharray': guides ? undefined : `${r1(5 * s)} ${r1(5 * s)}` } })
+  if (lines.length) plotNodes.push({ t: 'g', k: 'gridlines', c: lines })
+
+  // the cross axes
+  const cx = plot.x + plot.w / 2, cy = plot.y + plot.h / 2
+  const axisLines: Rect[] = cols === 2 && rows === 2 ? [{ x: cx - 3 * s, y: plot.y, w: 6 * s, h: plot.h }, { x: plot.x, y: cy - 3 * s, w: plot.w, h: 6 * s }] : []
+  const aw = 3 * s
+  const inset = (L.tags.outside ? 8 : 22) * s
+  // guides mode: thin dashed centre lines edge to edge, like the classic dense creator charts
+  const dash = guides ? { 'stroke-dasharray': `${r1(6 * s)} ${r1(6 * s)}`, 'stroke-linecap': 'butt' } : { 'stroke-linecap': 'round' }
+  const lw = guides ? 1.6 * s : aw
+  const ins = guides && !chart.style.arrows ? 0 : inset
+  const axes: SceneNode[] = [
+    { t: 'path', a: { d: `M${r1(plot.x + ins)} ${r1(cy)} H${r1(plot.x + plot.w - ins)}`, stroke: theme.axis, 'stroke-width': r1(lw), ...dash } },
+    { t: 'path', a: { d: `M${r1(cx)} ${r1(plot.y + ins)} V${r1(plot.y + plot.h - ins)}`, stroke: theme.axis, 'stroke-width': r1(lw), ...dash } },
+  ]
+  if (chart.style.arrows) {
+    const a = 14 * s
+    const tri = (x: number, y: number, dx: number, dy: number) => {
+      const px = -dy, py = dx
+      return `M${r1(x + dx * a)} ${r1(y + dy * a)} L${r1(x + px * a * 0.62)} ${r1(y + py * a * 0.62)} L${r1(x - px * a * 0.62)} ${r1(y - py * a * 0.62)} Z`
+    }
+    axes.push({ t: 'path', a: { d: [tri(plot.x + plot.w - inset, cy, 1, 0), tri(plot.x + inset, cy, -1, 0), tri(cx, plot.y + inset, 0, -1), tri(cx, plot.y + plot.h - inset, 0, 1)].join(' '), fill: theme.axis } })
+  }
+  const showAxes = cols === 2 && rows === 2 || cols % 2 === 1 || rows % 2 === 1
+  if (showAxes && (cols === 2 && rows === 2)) plotNodes.push({ t: 'g', k: 'axes', a: { 'data-part': 'axes' }, c: axes })
+
+  // axis end labels
+  const ls = L.tags.ls
+  const off = inset + 26 * s
+  const placed: { node: SceneNode; rect: Rect }[] = []
+  const { x: X, y: Y } = chart.axes
+  const tx = (c?: string) => chart.style.axisStyle === 'text' ? { color: c ?? theme.muted } : undefined
+  if (L.tags.outside) {
+    const { h: th, gap } = L.tags
+    if (Y.max) placed.push(pill(cx, plot.y - gap - th / 2, Y.max, ls, theme, 'middle', 'y-max', 0, tx(theme.good ?? (theme.dark ? '#5FD38D' : '#14A06F'))))
+    if (Y.min) placed.push(pill(cx, plot.y + plot.h + gap + th / 2, Y.min, ls, theme, 'middle', 'y-min', 0, tx(theme.bad ?? (theme.dark ? '#F07B6E' : '#D62F1F'))))
+    if (L.tags.xRotated) {
+      if (X.min) placed.push(pill(plot.x - gap - th / 2, cy, X.min, ls, theme, 'middle', 'x-min', -90, tx()))
+      if (X.max) placed.push(pill(plot.x + plot.w + gap + th / 2, cy, X.max, ls, theme, 'middle', 'x-max', 90, tx()))
+    } else {
+      if (X.min) placed.push(pill(plot.x - gap, cy, X.min, ls, theme, 'end', 'x-min', 0, tx()))
+      if (X.max) placed.push(pill(plot.x + plot.w + gap, cy, X.max, ls, theme, 'start', 'x-max', 0, tx()))
+    }
+  } else if (cols === 2 && rows === 2) {
+    if (X.min) placed.push(pill(plot.x + off, cy - ls * 2.3, X.min, ls, theme, 'start', 'x-min', 0, tx()))
+    if (X.max) placed.push(pill(plot.x + plot.w - off, cy - ls * 2.3, X.max, ls, theme, 'end', 'x-max', 0, tx()))
+    if (Y.max) placed.push(pill(cx, plot.y + off, Y.max, ls, theme, 'middle', 'y-max', 0, tx(theme.good ?? (theme.dark ? '#5FD38D' : '#14A06F'))))
+    if (Y.min) placed.push(pill(cx, plot.y + plot.h - off, Y.min, ls, theme, 'middle', 'y-min', 0, tx(theme.bad ?? (theme.dark ? '#F07B6E' : '#D62F1F'))))
+  } else {
+    const gy = plot.y + plot.h + 24 * s, gx = plot.x - 24 * s
+    const ls2 = ls
+    if (X.min) placed.push(pill(plot.x, gy, '← ' + X.min, ls2, theme, 'start', 'x-min'))
+    if (X.max) placed.push(pill(plot.x + plot.w, gy, X.max + ' →', ls2, theme, 'end', 'x-max'))
+    if (Y.max) placed.push(pill(gx, plot.y, Y.max + ' →', ls2, theme, 'end', 'y-max', -90))
+    if (Y.min) placed.push(pill(gx, plot.y + plot.h, '← ' + Y.min, ls2, theme, 'start', 'y-min', -90))
+  }
+  const labels = placed.map(p => p.node)
+  obstacles.push(...placed.map(p => p.rect))
+  if (labels.length) plotNodes.push({ t: 'g', k: 'labels', c: labels })
+  body.push({ t: 'g', k: 'plot', a: { 'data-part': 'plot' }, c: plotNodes })
+
+  if (!chart.items.length && opts.hint) {
+    body.push({ t: 'text', k: 'hint', a: { x: r1(cx), y: r1(cy + plot.h * 0.22), 'text-anchor': 'middle', 'font-family': FONT.serif, 'font-style': 'italic', 'font-size': r1(30 * s), fill: theme.muted }, c: [opts.hint] })
+  }
+
+  // items, sorted so larger ones sit behind
+  const order = [...chart.items].sort((a, b) => (b.size ?? 1) - (a.size ?? 1))
+  if (cellLabels.length) body.push({ t: 'g', k: 'cell-labels', a: { 'data-part': 'cell-labels' }, c: cellLabels })
+  const names: SceneNode[] = []
+  const hardCount = obstacles.length
+  const spots = relax(chart, L, obstacles.slice(0, hardCount))
+  const dense = chart.style.density === 'dense' && chart.style.showNames ? denseLabels(chart, L, theme, spots, obstacles.slice(0, hardCount), axisLines) : null
+  if (dense?.leaders.length) body.push({ t: 'g', k: 'leaders', a: { 'data-part': 'leaders' }, c: dense.leaders })
+  body.push({ t: 'g', k: 'items', a: { 'data-part': 'items' }, c: order.map(it => itemNodes(chart, it, L, theme, opts, obstacles, hardCount, axisLines, names, spots, dense?.badges.get(it.id))) })
+  if (dense) names.push(...dense.names)
+  if (names.length) body.push({ t: 'g', k: 'names', a: { 'data-part': 'names' }, c: names })
+
+  // footer
+  const foot: SceneNode[] = []
+  const fs = 19 * s
+  if (chart.credit) foot.push({ t: 'text', k: 'credit', a: { x: r1(pad), y: r1(L.footerY), 'font-family': FONT.sans, 'font-weight': 600, 'font-size': r1(fs), fill: theme.text }, c: [chart.credit] })
+  let keyX = pad + (chart.credit ? textWidth(chart.credit, fs, 0.56) + 36 * s : 0)
+  if (dense?.key.length) {
+    // names that couldn't fit next to their avatar get a number and a line in the key
+    const ks = fs * 0.74
+    const maxX = W - pad - (chart.style.watermark ? 190 * s : 0)
+    const kn: SceneNode[] = [{ t: 'text', a: { x: r1(keyX), y: r1(L.footerY), 'font-family': FONT.sans, 'font-weight': 600, 'font-size': r1(ks), fill: theme.muted }, c: ['Key'] }]
+    keyX += textWidth('Key', ks, 0.56) + 18 * s
+    let shown = 0
+    for (const k of dense.key) {
+      const name = k.label.replace(/^@/, '')
+      const w = textWidth(`${k.n} ${name}`, ks, 0.56) + 22 * s
+      if (keyX + w > maxX - (shown < dense.key.length - 1 ? 60 * s : 0)) break
+      kn.push({ t: 'text', a: { x: r1(keyX), y: r1(L.footerY), 'font-family': FONT.sans, 'font-weight': 600, 'font-size': r1(ks), fill: theme.text }, c: [{ t: 'tspan', a: { 'font-weight': 500, fill: theme.muted }, c: [String(k.n)] }, { t: 'tspan', a: { dx: r1(ks * 0.4) }, c: [name] }] })
+      keyX += w; shown++
+    }
+    if (shown < dense.key.length) kn.push({ t: 'text', a: { x: r1(keyX), y: r1(L.footerY), 'font-family': FONT.sans, 'font-size': r1(ks), fill: theme.muted }, c: [`+${dense.key.length - shown} more`] })
+    foot.push({ t: 'g', k: 'key', a: { 'data-part': 'key' }, c: kn })
+  }
+  if (chart.style.watermark) {
+    const wmText = 'TWOBYTWO'
+    const wfs = fs * 0.86
+    const tw = textWidth(wmText, wfs, 0.62) + wmText.length * wfs * 0.12
+    const bars = ['#FDB833', '#F7882F', '#EE5522', '#D62F1F', '#A81F16']
+    const bw = 5 * s, bh = wfs * 1.05, bx = W - pad - tw - 10 * s - bars.length * bw
+    foot.push({ t: 'g', k: 'wm', a: { 'data-part': 'watermark' }, c: [
+      ...bars.map((col, i) => ({ t: 'rect', a: { x: r1(bx + i * bw), y: r1(L.footerY - bh * 0.86), width: r1(bw + 0.4), height: r1(bh), fill: col } })),
+      { t: 'text', a: { x: r1(W - pad), y: r1(L.footerY), 'text-anchor': 'end', 'font-family': FONT.mono, 'font-weight': 600, 'font-size': r1(wfs), 'letter-spacing': r1(wfs * 0.12), fill: theme.text }, c: [wmText] },
+    ] })
+  }
+  if (foot.length) body.push({ t: 'g', k: 'footer', a: { 'data-part': 'footer' }, c: foot })
+
+  if (theme.stripes) {
+    const n = theme.stripes.length
+    const sh = L.stripeH / n
+    body.push({ t: 'g', k: 'stripes', a: { 'data-part': 'stripes' }, c: theme.stripes.map((col, i) => ({ t: 'rect', a: { x: 0, y: r1(H - L.stripeH + i * sh), width: W, height: r1(sh + 0.5), fill: col } })) })
+  }
+
+  return {
+    t: 'svg',
+    a: { xmlns: 'http://www.w3.org/2000/svg', viewBox: `0 0 ${W} ${H}`, width: W, height: H, 'data-theme': theme.id, 'font-family': FONT.sans },
+    c: [{ t: 'defs', k: 'defs', c: defs }, ...body],
+  }
+}

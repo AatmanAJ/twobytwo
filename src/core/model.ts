@@ -122,3 +122,108 @@ export function normalizeChart(input: unknown): Chart {
 }
 
 /** Deterministic spread for items without coordinates (R2 low-discrepancy sequence). */
+export function autoPosition(i: number) {
+  const g = 1.32471795724474602596
+  const a1 = 1 / g, a2 = 1 / (g * g)
+  return { x: round(12 + ((0.5 + a1 * (i + 1)) % 1) * 76), y: round(12 + ((0.5 + a2 * (i + 1)) % 1) * 76) }
+}
+
+// ---------- encode / decode ----------
+
+const b64url = (bytes: Uint8Array) => {
+  let s = ''
+  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i])
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+const unb64url = (s: string) => {
+  if (!/^[A-Za-z0-9_-]+$/.test(s)) throw new Error('invalid chart code')
+  const b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4))
+  const out = new Uint8Array(b.length)
+  for (let i = 0; i < b.length; i++) out[i] = b.charCodeAt(i)
+  return out
+}
+
+/** Strip defaults so links stay short. */
+function compact(chart: Chart) {
+  const d = defaultStyle() as unknown as Record<string, unknown>
+  const style: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(chart.style)) if (d[k] !== v) style[k] = v
+  return {
+    ...chart,
+    style,
+    items: chart.items.map(({ id, ...rest }) => ({ ...rest, id: id.length > 6 ? undefined : id })),
+  }
+}
+
+export function encodeChart(chart: Chart): string {
+  return b64url(deflateSync(strToU8(JSON.stringify(compact(chart))), { level: 9 }))
+}
+
+/** inflate with an output cap, so a tiny link can't expand into gigabytes */
+function inflateCapped(data: Uint8Array, max: number): Uint8Array {
+  const parts: Uint8Array[] = []
+  let total = 0
+  const inf = new Inflate((chunk: Uint8Array) => {
+    total += chunk.length
+    if (total > max) throw new Error('chart code expands too far')
+    parts.push(chunk)
+  })
+  inf.push(data, true)
+  const out = new Uint8Array(total)
+  let o = 0
+  for (const p of parts) { out.set(p, o); o += p.length }
+  return out
+}
+
+export function decodeChart(code: string): Chart {
+  let json: unknown
+  if (code.length > 400_000) throw new Error('chart code too long')
+  try { json = JSON.parse(strFromU8(inflateCapped(unb64url(code.trim()), 3_000_000))) } catch { throw new Error('invalid chart code') }
+  return normalizeChart(json)
+}
+
+// ---------- shareable templates ----------
+
+/** A template anyone can make, share as a link, and remix. */
+export interface SharedTemplate {
+  name: string
+  blurb: string
+  author?: string
+  /** the chart a template starts from: axes, grid, cell labels, style, and optional starter items */
+  chart: Chart
+}
+
+/** Turn a chart into a reusable template chart. Items are dropped unless keepItems is set. */
+export function templateFromChart(chart: Chart, opts: { keepItems?: boolean } = {}): Chart {
+  const c = normalizeChart(JSON.parse(JSON.stringify(chart)))
+  if (!opts.keepItems) c.items = []
+  delete c.credit
+  return c
+}
+
+export function normalizeTemplate(raw: unknown): SharedTemplate {
+  if (!raw || typeof raw !== 'object') throw new Error('template must be an object')
+  const r = raw as Record<string, unknown>
+  const chart = normalizeChart(r.chart)
+  const t: SharedTemplate = { name: str(r.name, '', 80).trim() || chart.title || 'Untitled template', blurb: str(r.blurb, '', 200), chart }
+  if (typeof r.author === 'string' && r.author.trim()) t.author = str(r.author, '', 60).trim()
+  return t
+}
+
+export function encodeTemplate(t: SharedTemplate): string {
+  const n = normalizeTemplate(t)
+  return b64url(deflateSync(strToU8(JSON.stringify({ tpl: 1, name: n.name, blurb: n.blurb || undefined, author: n.author, chart: compact(n.chart) })), { level: 9 }))
+}
+
+export function decodeTemplate(code: string): SharedTemplate {
+  let json: Record<string, unknown>
+  if (code.length > 400_000) throw new Error('template code too long')
+  try { json = JSON.parse(strFromU8(inflateCapped(unb64url(code.trim()), 3_000_000))) } catch { throw new Error('invalid template code') }
+  if (!json || json.tpl !== 1) throw new Error('invalid template code')
+  return normalizeTemplate(json)
+}
+
+// ---------- shorthand parsing ----------
+
+const EMOJI_RE = /^(\p{Extended_Pictographic}(?:️|‍\p{Extended_Pictographic}|\p{Emoji_Modifier})*|\p{Regional_Indicator}{2})/u
+const DOMAIN_RE = /^(?:https?:\/\/)?(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})(?:\/\S*)?$/i
